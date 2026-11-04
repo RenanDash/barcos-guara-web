@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-function HomePage({ clients }) {
+function HomePage({ clients, clientsError = '' }) {
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -11,6 +11,7 @@ function HomePage({ clients }) {
           </div>
           <nav className="nav">
             <Link to="/">Início</Link>
+            <Link to="/minhas-passagens">Minhas passagens</Link>
             {clients.map((client) => (
               <Link to={`/${client.slug}`} key={client.slug}>{client.name}</Link>
             ))}
@@ -32,6 +33,9 @@ function HomePage({ clients }) {
               <div className="cta-row">
                 <Link className="button button--primary" to="/login">
                   Gerenciamento
+                </Link>
+                <Link className="button button--secondary" to="/minhas-passagens">
+                  Minhas passagens
                 </Link>
                 <a className="button button--secondary" href="#clientes">
                   Clientes
@@ -91,24 +95,36 @@ function HomePage({ clients }) {
               <p>Selecione o cliente para ver tarifas e horários.</p>
             </div>
 
-            <div className="client-grid">
-              {clients.map((client) => (
-                <article key={client.slug} className="client-card">
-                  <div
-                    className="client-card__image"
-                    style={{ backgroundImage: `url('${client.image}')` }}
-                  />
+            {clientsError && (
+              <p className="management-error" role="alert">
+                Não foi possível carregar os clientes do banco: {clientsError}
+              </p>
+            )}
 
-                  <div className="client-card__body">
-                    <h3>{client.name}</h3>
-                    <p>{client.subtitle}</p>
-                    <Link className="button button--primary" to={`/${client.slug}`}>
-                      Ver horários
-                    </Link>
-                  </div>
-                </article>
-              ))}
-            </div>
+            {clients.length === 0 ? (
+              <div className="empty-state">
+                <p>Nenhum cliente cadastrado ainda. Volte em breve para conferir as rotas disponíveis.</p>
+              </div>
+            ) : (
+              <div className="client-grid">
+                {clients.map((client) => (
+                  <article key={client.slug} className="client-card">
+                    <div
+                      className="client-card__image"
+                      style={{ backgroundImage: `url('${client.image}')` }}
+                    />
+
+                    <div className="client-card__body">
+                      <h3>{client.name}</h3>
+                      <p>{client.subtitle}</p>
+                      <Link className="button button--primary" to={`/${client.slug}`}>
+                        Ver horários
+                      </Link>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </main>

@@ -5,8 +5,9 @@ import LoginPage from './pages/LoginPage';
 import ManagementPage from './pages/ManagementPage';
 import DashboardPage from './pages/DashboardPage';
 import HomePage from './pages/HomePage';
-import { MANAGER_SESSION_KEY, MANAGER_TOKEN_KEY } from './data/managerAuth';
-import { apiRequest } from './data/api';
+import CustomerPortalPage from './pages/CustomerPortalPage';
+import { MANAGER_SESSION_KEY } from './data/managerAuth';
+import { getClients, getManagerSlug } from './data/supabaseData';
 
 function ClientRoute({ clients, loadingError, loading }) {
   const { clientSlug } = useParams();
@@ -21,30 +22,22 @@ function ClientRoute({ clients, loadingError, loading }) {
   return <ClientPage client={client} />;
 }
 
-function ManagementRoute({ clients, loading }) {
-  const managerSlug = sessionStorage.getItem(MANAGER_SESSION_KEY);
+function ManagementRoute({ clients, managerSlug, loading, onLogout }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
   if (loading) return <p className="container">Conectando ao banco...</p>;
   if (!managerClient) {
     return <Navigate to="/login" replace />;
   }
-  if (!sessionStorage.getItem(MANAGER_TOKEN_KEY)) {
-    return <Navigate to="/login" replace />;
-  }
 
-  return <ManagementPage client={managerClient} />;
+  return <ManagementPage client={managerClient} onLogout={onLogout} />;
 }
 
-function DashboardRoute({ clients, loading }) {
-  const managerSlug = sessionStorage.getItem(MANAGER_SESSION_KEY);
+function DashboardRoute({ clients, managerSlug, loading }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
   if (loading) return <p className="container">Conectando ao banco...</p>;
   if (!managerClient) {
-    return <Navigate to="/login" replace />;
-  }
-  if (!sessionStorage.getItem(MANAGER_TOKEN_KEY)) {
     return <Navigate to="/login" replace />;
   }
 
@@ -52,16 +45,36 @@ function DashboardRoute({ clients, loading }) {
 }
 
 function App() {
-  const [clientsState, setClientsState] = useState({ clients: [], loading: true, error: '' });
+  const [clientsState, setClientsState] = useState({
+    clients: [],
+    loading: true,
+    error: '',
+    authError: '',
+  });
+  const [managerSlug, setManagerSlug] = useState(sessionStorage.getItem(MANAGER_SESSION_KEY));
 
   useEffect(() => {
     let active = true;
-    apiRequest('/api/clients')
-      .then((clients) => {
-        if (active) setClientsState({ clients, loading: false, error: '' });
-      })
-      .catch((error) => {
-        if (active) setClientsState({ clients: [], loading: false, error: error.message });
+    Promise.allSettled([getClients(), getManagerSlug()])
+      .then(([clientsResult, managerResult]) => {
+        if (active) {
+          const clients = clientsResult.status === 'fulfilled' ? clientsResult.value : [];
+          const authenticatedSlug = managerResult.status === 'fulfilled'
+            ? managerResult.value
+            : null;
+          setClientsState({
+            clients,
+            loading: false,
+            error: clientsResult.status === 'rejected' ? clientsResult.reason.message : '',
+            authError: managerResult.status === 'rejected' ? managerResult.reason.message : '',
+          });
+          setManagerSlug(authenticatedSlug);
+          if (authenticatedSlug) {
+            sessionStorage.setItem(MANAGER_SESSION_KEY, authenticatedSlug);
+          } else {
+            sessionStorage.removeItem(MANAGER_SESSION_KEY);
+          }
+        }
       });
 
     return () => {
@@ -76,20 +89,30 @@ function App() {
           path="/"
           element={clientsState.loading
             ? <p className="container">Conectando ao banco...</p>
-            : clientsState.error
-              ? <p className="container management-error" role="alert">{clientsState.error}</p>
-              : <HomePage clients={clientsState.clients} />}
+            : <HomePage clients={clientsState.clients} clientsError={clientsState.error} />}
         />
         <Route
           path="/login"
           element={clientsState.loading
             ? <p className="container">Conectando ao banco...</p>
-            : clientsState.error
-              ? <p className="container management-error" role="alert">{clientsState.error}</p>
-              : <LoginPage clients={clientsState.clients} />}
+            : clientsState.error || clientsState.authError
+              ? <p className="container management-error" role="alert">
+                {clientsState.error || clientsState.authError}
+              </p>
+              : <LoginPage
+                clients={clientsState.clients}
+                managerSlug={managerSlug}
+                onLogin={setManagerSlug}
+              />}
         />
-        <Route path="/gerenciamento" element={<ManagementRoute clients={clientsState.clients} loading={clientsState.loading} />} />
-        <Route path="/gerenciamento/dashboard" element={<DashboardRoute clients={clientsState.clients} loading={clientsState.loading} />} />
+        <Route
+          path="/minhas-passagens"
+          element={clientsState.loading
+            ? <p className="container">Conectando ao banco...</p>
+            : <CustomerPortalPage managerSlug={managerSlug} />}
+        />
+        <Route path="/gerenciamento" element={<ManagementRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} onLogout={() => setManagerSlug(null)} />} />
+        <Route path="/gerenciamento/dashboard" element={<DashboardRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} />} />
         <Route path="/:clientSlug" element={<ClientRoute clients={clientsState.clients} loading={clientsState.loading} loadingError={clientsState.error} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,21 +1,30 @@
-import { apiRequest } from './api';
+import { getSupabase, formatSupabaseError } from './supabase';
+
+async function getSchedule(clientSlug) {
+  const { data, error } = await getSupabase()
+    .from('schedules')
+    .select('config')
+    .eq('client_slug', clientSlug)
+    .maybeSingle();
+  if (error) throw new Error(formatSupabaseError(error));
+  if (!data) throw new Error('Horários não encontrados. Execute o script de migração do Supabase.');
+  return data.config;
+}
 
 export function getScheduleConfig(client) {
-  return apiRequest(`/api/manager/${encodeURIComponent(client.slug)}/schedule`, {
-    authenticated: true,
-  });
+  return getSchedule(client.slug);
 }
 
 export function getPublicScheduleConfig(client) {
-  return apiRequest(`/api/clients/${encodeURIComponent(client.slug)}/schedule`);
+  return getSchedule(client.slug);
 }
 
-export function saveScheduleConfig(clientSlug, scheduleConfig) {
-  return apiRequest(`/api/manager/${encodeURIComponent(clientSlug)}/schedule`, {
-    method: 'PUT',
-    body: scheduleConfig,
-    authenticated: true,
+export async function saveScheduleConfig(clientSlug, scheduleConfig) {
+  const { error } = await getSupabase().rpc('save_manager_schedule', {
+    p_client_slug: clientSlug,
+    p_config: scheduleConfig,
   });
+  if (error) throw new Error(formatSupabaseError(error));
 }
 
 export function getTripsForDate(schedule, date) {

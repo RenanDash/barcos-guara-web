@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { MANAGER_SESSION_KEY, MANAGER_TOKEN_KEY } from '../data/managerAuth';
+import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import { getScheduleConfig, saveScheduleConfig } from '../data/scheduleStorage';
 import { getBookings } from '../data/bookingStorage';
 import { getBoats, addBoat as createBoat } from '../data/boatStorage';
-import { apiRequest } from '../data/api';
+import {
+  getMercadoPagoAccountStatus,
+  startMercadoPagoConnection,
+} from '../data/mercadoPago';
+import {
+  hasManagerGoogleIdentity,
+  linkManagerGoogleIdentity,
+  signOutManager,
+} from '../data/supabaseData';
 import {
   EXPENSE_CATEGORIES,
   getExpenses,
@@ -198,10 +206,15 @@ function TripForm({ section, boats, onSubmit, onCancel }) {
 function BoatForm({ onSubmit, onCancel }) {
   const [name, setName] = useState('');
   const [capacity, setCapacity] = useState('1');
+  const [contactPhone, setContactPhone] = useState('');
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    onSubmit({ name: name.trim(), capacity: Number(capacity) });
+    onSubmit({
+      name: name.trim(),
+      capacity: Number(capacity),
+      contactPhone: contactPhone.trim(),
+    });
   };
 
   return (
@@ -213,6 +226,16 @@ function BoatForm({ onSubmit, onCancel }) {
           onChange={(event) => setName(event.target.value)}
           placeholder="Ex: Guará I"
           required
+        />
+      </label>
+      <label>
+        Telefone de contato
+        <input
+          type="tel"
+          autoComplete="tel"
+          value={contactPhone}
+          onChange={(event) => setContactPhone(event.target.value)}
+          placeholder="(00) 00000-0000"
         />
       </label>
       <label>
@@ -347,7 +370,7 @@ function formatWeekdays(days) {
     .join(', ');
 }
 
-function ManagementPage({ client }) {
+function ManagementPage({ client, onLogout }) {
   const navigate = useNavigate();
   const dialogRef = useRef(null);
   const [dialog, setDialog] = useState(null);
@@ -355,6 +378,13 @@ function ManagementPage({ client }) {
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
   const [bookingState, setBookingState] = useState({ bookings: [], error: '', loading: true });
   const [boatState, setBoatState] = useState({ boats: [], error: '', loading: true });
+  const [mercadoPagoState, setMercadoPagoState] = useState({
+    connected: false,
+    accountId: null,
+    loading: true,
+    error: '',
+  });
+  const [googleState, setGoogleState] = useState({ linked: false, loading: true, error: '' });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -387,7 +417,64 @@ function ManagementPage({ client }) {
   }, [client]);
 
   useEffect(() => {
+    let active = true;
+    const callbackResult = new URLSearchParams(window.location.search).get('mercadopago');
+    if (callbackResult) {
+      window.history.replaceState({}, '', window.location.pathname);
+      if (callbackResult === 'connected') {
+        setMessage('Conta do Mercado Pago conectada.');
+      } else {
+        setError('Não foi possível conectar a conta do Mercado Pago. Tente novamente.');
+      }
+    }
+
+    getMercadoPagoAccountStatus()
+      .then((status) => {
+        if (active) {
+          setMercadoPagoState({ ...status, loading: false, error: '' });
+        }
+      })
+      .catch((statusError) => {
+        if (active) {
+          setMercadoPagoState({
+            connected: false,
+            accountId: null,
+            loading: false,
+            error: statusError.message,
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    hasManagerGoogleIdentity()
+      .then((linked) => {
+        if (active) setGoogleState({ linked, loading: false, error: '' });
+      })
+      .catch((identityError) => {
+        if (active) {
+          setGoogleState({
+            linked: false,
+            loading: false,
+            error: identityError.message,
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const element = dialogRef.current;
+    if (!element) return;
+
     if (dialog && !element.open) {
       element.showModal();
     } else if (!dialog && element.open) {
@@ -397,13 +484,32 @@ function ManagementPage({ client }) {
 
   const handleLogout = async () => {
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST', authenticated: true });
+      await signOutManager();
     } catch (logoutError) {
-      console.error('Não foi possível encerrar a sessão na API:', logoutError.message);
-    } finally {
-      sessionStorage.removeItem(MANAGER_TOKEN_KEY);
-      sessionStorage.removeItem(MANAGER_SESSION_KEY);
-      navigate('/login', { replace: true });
+      setError(`Não foi possível encerrar a sessão: ${logoutError.message}`);
+      return;
+    }
+    sessionStorage.removeItem(MANAGER_SESSION_KEY);
+    onLogout();
+    navigate('/login', { replace: true });
+  };
+
+  const connectMercadoPago = async () => {
+    setError('');
+    try {
+      const authorizationUrl = await startMercadoPagoConnection();
+      window.location.assign(authorizationUrl);
+    } catch (connectionError) {
+      setError(`Não foi possível iniciar a conexão com o Mercado Pago: ${connectionError.message}`);
+    }
+  };
+
+  const connectGoogle = async () => {
+    setError('');
+    try {
+      await linkManagerGoogleIdentity();
+    } catch (identityError) {
+      setError(`Não foi possível vincular o Google: ${identityError.message}`);
     }
   };
 
@@ -523,6 +629,34 @@ function ManagementPage({ client }) {
       <div className="app-shell">
         <main className="container management-page">
           <section className="management-card">
+            <div className="section-head">
+              <h2>Login com Google</h2>
+              <p>Entre primeiro com sua senha atual e vincule sua própria conta Google.</p>
+            </div>
+            {googleState.error ? (
+              <p className="management-error" role="alert">
+                Não foi possível verificar o vínculo Google: {googleState.error}
+              </p>
+            ) : googleState.linked ? (
+              <p className="management-success" role="status">Conta Google vinculada.</p>
+            ) : (
+              <p>Você ainda não vinculou uma conta Google para entrar no gerenciamento.</p>
+            )}
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={connectGoogle}
+              disabled={googleState.loading || Boolean(googleState.error)}
+            >
+              {googleState.loading
+                ? 'Verificando...'
+                : googleState.linked
+                  ? 'Vincular outra conta Google'
+                  : 'Vincular minha conta Google'}
+            </button>
+          </section>
+
+          <section className="management-card">
             {state.loading
               ? <p>Carregando dados...</p>
               : <p className="management-error" role="alert">{state.error}</p>}
@@ -543,6 +677,15 @@ function ManagementPage({ client }) {
     todayValue(),
   );
   const monthExpensesTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
+  const paymentStatusLabels = {
+    not_required: 'Reserva sem cobrança online',
+    pending: 'Aguardando Pix',
+    paid: 'Pago',
+    failed: 'Pagamento recusado',
+    expired: 'Pix expirado',
+    refunded: 'Pagamento estornado',
+    refund_pending: 'Estorno em análise',
+  };
   const bookingsByTrip = bookingState.bookings.reduce((groups, booking) => {
     const tripKey = [
       booking.date,
@@ -595,6 +738,34 @@ function ManagementPage({ client }) {
             <p>Gerencie cadastros, viagens e gastos em um só lugar.</p>
           </div>
         </div>
+
+        <section className="management-card">
+          <div className="section-head">
+            <h2>Receber pagamentos via Pix</h2>
+            <p>Conecte a conta Mercado Pago que receberá as reservas deste cliente.</p>
+          </div>
+          {mercadoPagoState.loading ? (
+            <p>Verificando conexão...</p>
+          ) : mercadoPagoState.error ? (
+            <p className="management-error" role="alert">
+              Não foi possível verificar a conta: {mercadoPagoState.error}
+            </p>
+          ) : mercadoPagoState.connected ? (
+            <p className="management-success" role="status">
+              Conta Mercado Pago conectada (ID {mercadoPagoState.accountId}).
+            </p>
+          ) : (
+            <p>A conta ainda não foi conectada. As reservas pagas ficam desativadas até a conexão.</p>
+          )}
+          <button
+            className="button button--primary"
+            type="button"
+            onClick={connectMercadoPago}
+            disabled={mercadoPagoState.loading}
+          >
+            {mercadoPagoState.connected ? 'Trocar conta Mercado Pago' : 'Conectar Mercado Pago'}
+          </button>
+        </section>
 
         <nav className="management-shortcuts" aria-label="Seções do gerenciamento">
           <button
@@ -667,7 +838,7 @@ function ManagementPage({ client }) {
                     : dialog.mode === 'boat-add'
                       ? 'Informe o nome do barco e a capacidade máxima de passageiros.'
                     : dialog.mode === 'bookings'
-                      ? 'Clientes que solicitaram passagem; pagamentos ainda não são processados.'
+                      ? 'Consulte passageiros, contatos e o status de pagamento de cada reserva.'
                       : dialog.mode === 'registration'
                         ? 'Cadastre e consulte horários semanais, passeios e datas especiais.'
                         : dialog.mode === 'expenses'
@@ -694,7 +865,7 @@ function ManagementPage({ client }) {
                   <section className="management-registration-item">
                     <div>
                       <strong>Embarcações</strong>
-                      <span>{boatState.boats.length} cadastradas</span>
+                      <span>{boatState.boats.length} cadastradas · dados e contato</span>
                     </div>
                     <div className="management-category__actions">
                       <button
@@ -711,11 +882,43 @@ function ManagementPage({ client }) {
                         Não foi possível carregar os barcos: {boatState.error}
                       </p>
                     )}
-                    {boatState.boats.map((boat) => (
-                      <span className="management-registration-item__boat" key={boat.id}>
-                        {boat.name} · {boat.capacity} passageiros
-                      </span>
-                    ))}
+                    <p className="management-registration-item__hint">
+                      O Mercado Pago é conectado por cliente. Os tokens de acesso ficam protegidos no servidor e não são exibidos nesta tabela.
+                    </p>
+                    {boatState.boats.length === 0 ? (
+                      <p className="management-empty">Nenhum barco cadastrado ainda.</p>
+                    ) : (
+                      <div className="management-table-wrap">
+                        <table className="management-table">
+                          <thead>
+                            <tr>
+                              <th scope="col">Barco</th>
+                              <th scope="col">Capacidade</th>
+                              <th scope="col">Telefone</th>
+                              <th scope="col">Mercado Pago</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {boatState.boats.map((boat) => (
+                              <tr key={boat.id}>
+                                <th scope="row">{boat.name}</th>
+                                <td>{boat.capacity} passageiros</td>
+                                <td>{boat.contactPhone || 'Não informado'}</td>
+                                <td>
+                                  {mercadoPagoState.loading
+                                    ? 'Verificando...'
+                                    : mercadoPagoState.error
+                                      ? 'Não disponível'
+                                      : mercadoPagoState.connected
+                                        ? 'Conectado'
+                                        : 'Não conectado'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
                   </section>
                   {Object.entries(SECTIONS).map(([section, details]) => (
                     <section className="management-registration-item" key={section}>
@@ -808,6 +1011,7 @@ function ManagementPage({ client }) {
                         {trip.bookings.map((booking) => (
                           <div className="management-booking-customer" key={booking.id}>
                             <strong>{booking.nome} · {booking.passageiros} passageiro(s)</strong>
+                            <span>{paymentStatusLabels[booking.paymentStatus] ?? booking.paymentStatus}</span>
                             <span>Telefone: {booking.telefone}</span>
                             {booking.observacao && <span>Observação: {booking.observacao}</span>}
                           </div>

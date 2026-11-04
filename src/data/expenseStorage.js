@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { getSupabase, formatSupabaseError } from './supabase';
 
 export const EXPENSE_CATEGORIES = [
   { value: 'combustivel', label: 'Combustível' },
@@ -8,18 +8,29 @@ export const EXPENSE_CATEGORIES = [
   { value: 'outros', label: 'Outros' },
 ];
 
-export function getExpenses(clientSlug) {
-  return apiRequest(`/api/manager/${encodeURIComponent(clientSlug)}/expenses`, {
-    authenticated: true,
-  });
+export async function getExpenses(clientSlug) {
+  const { data, error } = await getSupabase()
+    .from('expenses')
+    .select('id, expense_date, category, description, amount, recurring')
+    .eq('client_slug', clientSlug)
+    .order('expense_date', { ascending: false });
+  if (error) throw new Error(formatSupabaseError(error));
+  return data.map((expense) => ({
+    id: expense.id,
+    date: expense.expense_date,
+    category: expense.category,
+    description: expense.description,
+    amount: Number(expense.amount),
+    recurring: expense.recurring,
+  }));
 }
 
-export function saveExpenses(clientSlug, expenses) {
-  return apiRequest(`/api/manager/${encodeURIComponent(clientSlug)}/expenses`, {
-    method: 'PUT',
-    body: expenses,
-    authenticated: true,
+export async function saveExpenses(clientSlug, expenses) {
+  const { error } = await getSupabase().rpc('save_manager_expenses', {
+    p_client_slug: clientSlug,
+    p_expenses: expenses,
   });
+  if (error) throw new Error(formatSupabaseError(error));
 }
 
 function monthlyOccurrenceDate(startDate, year, month) {

@@ -1,19 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { MANAGER_SESSION_KEY, MANAGER_TOKEN_KEY } from '../data/managerAuth';
-import { apiRequest, getLocalData } from '../data/api';
+import { MANAGER_SESSION_KEY } from '../data/managerAuth';
+import {
+  getLocalData,
+  importLocalData,
+  signInManager,
+  signInManagerWithGoogle,
+  signOutManager,
+  getManagerSlug,
+} from '../data/supabaseData';
 
-function LoginPage({ clients }) {
+function LoginPage({ clients, managerSlug, onLogin }) {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
-  if (
-    sessionStorage.getItem(MANAGER_TOKEN_KEY)
-    && clients.some((client) => client.slug === sessionStorage.getItem(MANAGER_SESSION_KEY))
-  ) {
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has('code')) return undefined;
+    let active = true;
+    getManagerSlug()
+      .then(async (slug) => {
+        if (!active || slug) return;
+        await signOutManager();
+        if (active) setError('Esta conta Google não está vinculada a um gerente. Entre com sua senha e vincule-a no gerenciamento.');
+      })
+      .catch((authError) => {
+        if (active) setError(`Não foi possível validar o acesso do gerente: ${authError.message}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (managerSlug && clients.some((client) => client.slug === managerSlug)) {
     return <Navigate to="/gerenciamento" replace />;
   }
 
@@ -23,34 +45,42 @@ function LoginPage({ clients }) {
     setLoading(true);
 
     try {
-      const { token } = await apiRequest('/api/auth/login', {
-        method: 'POST',
-        body: { username, password },
-      });
-      sessionStorage.setItem(MANAGER_SESSION_KEY, username);
-      sessionStorage.setItem(MANAGER_TOKEN_KEY, token);
+      const authenticatedSlug = await signInManager(username, password);
+      sessionStorage.setItem(MANAGER_SESSION_KEY, authenticatedSlug);
 
-      const importKey = `barcos-guara-local-imported-${username}`;
+      const importKey = `barcos-guara-local-imported-${authenticatedSlug}`;
       if (!localStorage.getItem(importKey)) {
-        const localData = getLocalData(username);
+        const localData = getLocalData(authenticatedSlug);
         const hasLocalData = Object.values(localData).some((value) => value !== undefined);
         if (hasLocalData) {
-          await apiRequest(`/api/manager/${encodeURIComponent(username)}/import-local`, {
-            method: 'POST',
-            body: localData,
-            authenticated: true,
-          });
+          await importLocalData(authenticatedSlug, localData);
         }
         localStorage.setItem(importKey, 'true');
       }
 
+      onLogin(authenticatedSlug);
       navigate('/gerenciamento', { replace: true });
     } catch (loginError) {
+      try {
+        await signOutManager();
+      } catch (signOutError) {
+        console.error('Não foi possível encerrar a sessão após a falha no login:', signOutError.message);
+      }
       sessionStorage.removeItem(MANAGER_SESSION_KEY);
-      sessionStorage.removeItem(MANAGER_TOKEN_KEY);
       setError(loginError.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setGoogleLoading(true);
+    try {
+      await signInManagerWithGoogle();
+    } catch (loginError) {
+      setError(loginError.message);
+      setGoogleLoading(false);
     }
   };
 
@@ -69,7 +99,7 @@ function LoginPage({ clients }) {
         <section className="management-card login-card">
           <div className="section-head">
             <h1>Gerenciamento</h1>
-            <p>Use o identificador do cliente e a senha de gerenciamento configurada no servidor.</p>
+            <p>Use o identificador e a senha de gerenciamento da sua conta.</p>
           </div>
 
           <form className="management-form" onSubmit={handleSubmit}>
@@ -98,6 +128,14 @@ function LoginPage({ clients }) {
 
             <button className="button button--primary" type="submit" disabled={loading}>
               {loading ? 'Conectando...' : 'Entrar'}
+            </button>
+            <button
+              className="button button--secondary"
+              type="button"
+              onClick={handleGoogleSignIn}
+              disabled={googleLoading}
+            >
+              {googleLoading ? 'Conectando ao Google...' : 'Entrar com Google'}
             </button>
           </form>
         </section>

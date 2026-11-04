@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getPublicScheduleConfig, getTripsForDate } from '../data/scheduleStorage';
-import { addBooking } from '../data/bookingStorage';
+import { createPixPayment, getPixPaymentStatus } from '../data/mercadoPago';
 
 function formatDate(date) {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -20,6 +21,15 @@ function getRouteKey(route) {
   return route.split(' → ').map((place) => place.trim().toLocaleLowerCase()).sort().join('|');
 }
 
+function getPriceAmount(price) {
+  const amountText = String(price)
+    .replace(/[^\d,.-]/g, '')
+    .replace(/\./g, '')
+    .replace(',', '.');
+  const amount = Number(amountText);
+  return Number.isFinite(amount) ? amount : null;
+}
+
 function ClientPage({ client }) {
   const today = new Date();
   const minDate = toDateInputValue(today);
@@ -37,12 +47,16 @@ function ClientPage({ client }) {
   const [selectedRouteKey, setSelectedRouteKey] = useState(null);
   const [showBookingDetails, setShowBookingDetails] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+  const [paymentState, setPaymentState] = useState({ payment: null, error: '', copied: false });
   const [formData, setFormData] = useState({
     nome: '',
     telefone: '',
+    email: '',
     passageiros: '1',
     observacao: '',
   });
+  const checkoutRequestIdRef = useRef(null);
   const destinationCards = scheduleState.config
     ? [...scheduleState.config.weekly, ...scheduleState.config.tours, ...scheduleState.config.special]
       .reduce((cards, trip) => {
@@ -98,6 +112,35 @@ function ClientPage({ client }) {
     }
   }, [dialogStep]);
 
+  useEffect(() => {
+    const payment = paymentState.payment;
+    if (!payment || !['pending', 'in_process'].includes(payment.status)) return undefined;
+
+    let active = true;
+    const checkStatus = async () => {
+      try {
+        const status = await getPixPaymentStatus(payment.bookingId, payment.checkoutToken);
+        if (active) {
+          setPaymentState((current) => ({
+            ...current,
+            payment: { ...current.payment, ...status },
+          }));
+        }
+      } catch (statusError) {
+        if (active) {
+          setPaymentState((current) => ({ ...current, error: statusError.message }));
+        }
+      }
+    };
+
+    checkStatus();
+    const timer = window.setInterval(checkStatus, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [paymentState.payment?.bookingId, paymentState.payment?.checkoutToken, paymentState.payment?.status]);
+
   const handleChange = (event) => {
     const { name, value } = event.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
@@ -146,6 +189,10 @@ function ClientPage({ client }) {
   const maxPassengers = selectedTrip
     ? Number(selectedTrip.capacity)
     : client.capacity;
+  const tripUnitPrice = selectedTrip ? getPriceAmount(selectedTrip.price) : null;
+  const estimatedTotal = tripUnitPrice === null
+    ? null
+    : tripUnitPrice * Number(formData.passageiros);
   const tripsForSelectedDate = selectedDate ? getTripsForDate(scheduleState.config, selectedDate) : [];
   const tripGroups = [
     { kind: 'weekly', title: 'Horários fixos', trips: tripsForSelectedDate },
@@ -159,9 +206,11 @@ function ClientPage({ client }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setBookingError('');
+    setIsSubmittingBooking(true);
 
     try {
-      await addBooking(client.slug, {
+      if (!checkoutRequestIdRef.current) checkoutRequestIdRef.current = crypto.randomUUID();
+      const payment = await createPixPayment(client.slug, {
         date: selectedDate,
         tripId: selectedTrip.tripId,
         kind: selectedTrip.kind,
@@ -170,13 +219,15 @@ function ClientPage({ client }) {
         price: selectedTrip.price,
         nome: formData.nome.trim(),
         telefone: formData.telefone.trim(),
+        email: formData.email.trim(),
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
-      });
-      alert('Reserva registrada com sucesso! O pagamento por Pix ainda deve ser combinado.');
-      setDialogStep(null);
+      }, checkoutRequestIdRef.current);
+      setPaymentState({ payment, error: '', copied: false });
     } catch (error) {
       setBookingError(`Não foi possível registrar a reserva: ${error.message}`);
+    } finally {
+      setIsSubmittingBooking(false);
     }
   };
 
@@ -189,10 +240,13 @@ function ClientPage({ client }) {
     <div className="app-shell">
       <header className="topbar">
         <div className="container topbar__inner">
-          <div className="brand">
-            <div className="brand__mark">⚓︎</div>
+          <Link className="brand" to="/">
+            <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
-          </div>
+          </Link>
+          <nav className="nav">
+            <Link to="/minhas-passagens">Minhas passagens</Link>
+          </nav>
         </div>
       </header>
 
@@ -350,6 +404,9 @@ function ClientPage({ client }) {
                     setSelectedTrip(trip);
                     setFormData((prev) => ({ ...prev, passageiros: '1' }));
                     setShowBookingDetails(false);
+                    setBookingError('');
+                    setPaymentState({ payment: null, error: '', copied: false });
+                    checkoutRequestIdRef.current = crypto.randomUUID();
                     setDialogStep('booking');
                   }}
                 >
@@ -395,9 +452,98 @@ function ClientPage({ client }) {
         {selectedTrip && (
           <>
             <div className="section-head">
-              <h2>Solicitar agendamento</h2>
+              <h2>{paymentState.payment ? 'Pagamento via Pix' : 'Solicitar agendamento'}</h2>
             </div>
 
+            {paymentState.payment ? (
+              <div className="booking-form">
+                {paymentState.payment.status === 'paid' || paymentState.payment.status === 'approved' ? (
+                  <p className="management-success" role="status">
+                    Pix aprovado! Sua reserva está confirmada.
+                  </p>
+                ) : ['failed', 'expired', 'refunded', 'refund_pending'].includes(paymentState.payment.status) ? (
+                  <>
+                    <p className="management-error" role="alert">
+                      {paymentState.payment.status === 'expired'
+                        ? 'O Pix expirou e a vaga foi liberada.'
+                        : paymentState.payment.status === 'refunded'
+                          ? 'O pagamento foi estornado. Entre em contato com o operador se tiver dúvidas.'
+                          : paymentState.payment.status === 'refund_pending'
+                            ? 'O pagamento precisa de análise do operador. Não faça outro pagamento.'
+                            : 'O pagamento não foi aprovado.'}
+                    </p>
+                    <button
+                      className="button button--primary"
+                      type="button"
+                      onClick={() => {
+                        setPaymentState({ payment: null, error: '', copied: false });
+                        setBookingError('');
+                        checkoutRequestIdRef.current = crypto.randomUUID();
+                      }}
+                    >
+                      Tentar novamente
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      Escaneie o QR Code ou copie o código Pix. A vaga fica reservada até{' '}
+                      {new Date(paymentState.payment.expiresAt).toLocaleTimeString('pt-BR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}.
+                    </p>
+                    {paymentState.payment.qrCodeBase64 && (
+                      <img
+                        src={`data:image/png;base64,${paymentState.payment.qrCodeBase64}`}
+                        alt="QR Code Pix do Mercado Pago"
+                        width="240"
+                        height="240"
+                      />
+                    )}
+                    <p>Total: {new Intl.NumberFormat('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    }).format(paymentState.payment.amount)}</p>
+                    <textarea
+                      aria-label="Pix Copia e Cola"
+                      readOnly
+                      value={paymentState.payment.pixCopyPaste ?? ''}
+                    />
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
+                          setPaymentState((current) => ({ ...current, copied: true, error: '' }));
+                        } catch {
+                          setPaymentState((current) => ({
+                            ...current,
+                            error: 'Não foi possível copiar. Selecione e copie o código Pix manualmente.',
+                          }));
+                        }
+                      }}
+                    >
+                      {paymentState.copied ? 'Pix copiado' : 'Copiar código Pix'}
+                    </button>
+                    <p role="status">
+                      {paymentState.error || 'Aguardando confirmação do Mercado Pago...'}
+                    </p>
+                  </>
+                )}
+                <div className="dialog-actions">
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setDialogStep(null)}
+                  >
+                    Fechar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
             <button
               className="booking-details-toggle"
               type="button"
@@ -413,7 +559,13 @@ function ClientPage({ client }) {
                 <p><strong>Origem:</strong> {origin}</p>
                 <p><strong>Destino:</strong> {destination}</p>
                 <p><strong>Horário:</strong> {selectedTrip.departure}</p>
-                <p><strong>Valor:</strong> {selectedTrip.price}</p>
+                <p><strong>Valor por passageiro:</strong> {selectedTrip.price}</p>
+                {estimatedTotal !== null && (
+                  <p><strong>Total estimado:</strong> {new Intl.NumberFormat('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  }).format(estimatedTotal)}</p>
+                )}
               </div>
             )}
 
@@ -444,6 +596,19 @@ function ClientPage({ client }) {
                   />
                 </label>
               </div>
+
+              <label>
+                E-mail
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="voce@exemplo.com"
+                  required
+                />
+              </label>
 
               <div className="passenger-field">
                 <span className="passenger-field__label" id="passenger-count-label">Passageiros</span>
@@ -492,11 +657,13 @@ function ClientPage({ client }) {
                 <button className="button button--secondary" type="button" onClick={() => setDialogStep('trips')}>
                   Voltar
                 </button>
-                <button type="submit" className="button button--primary">
-                  Reservar
+                <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
+                  {isSubmittingBooking ? 'Gerando Pix...' : 'Gerar Pix'}
                 </button>
               </div>
             </form>
+              </>
+            )}
           </>
         )}
       </dialog>

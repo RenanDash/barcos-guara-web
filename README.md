@@ -1,67 +1,154 @@
 # Táxi Náutico
 
-Site de apresentação e agendamento de viagens náuticas, com rotas dinâmicas
-por cliente. A aplicação usa uma API Node.js e o banco MySQL `taxi_nautico`
-para persistir clientes, empresas, embarcações, horários, reservas e gastos.
+Site React/Vite com Supabase Auth, PostgreSQL e Edge Functions. O navegador usa
+a chave pública do Supabase; políticas RLS isolam os dados dos gerentes, e as
+funções no servidor tratam pagamentos sem expor credenciais privadas.
 
-## Configuração local do MySQL
+## Configuração do Supabase
 
-O MySQL deve estar ativo localmente (a conexão padrão é `127.0.0.1:3306`).
-No PowerShell, copie `.env.example` para `.env`:
+1. Crie um projeto no [Supabase](https://supabase.com/).
+2. No painel do projeto, abra **SQL Editor**, copie e execute
+   [`supabase/migrations/20261028000000_initial_schema.sql`](./supabase/migrations/20261028000000_initial_schema.sql).
+   Isso cria as tabelas, políticas RLS e funções SQL.
+3. Execute também a migração
+   [`supabase/migrations/20261104000000_mercadopago_pix.sql`](./supabase/migrations/20261104000000_mercadopago_pix.sql)
+   que adiciona campos de pagamento e e-mail às reservas. Ela é necessária para
+   o portal do passageiro, mesmo que o Mercado Pago ainda não esteja configurado.
+4. Execute a migração
+   [`supabase/migrations/20261105000000_boat_contact_phone.sql`](./supabase/migrations/20261105000000_boat_contact_phone.sql)
+   para adicionar o telefone de contato dos barcos existentes. Sem Supabase CLI,
+   abra o arquivo no SQL Editor e execute o comando antes de usar a nova tabela
+   de embarcações no gerenciamento.
+5. Execute
+   [`supabase/migrations/20261106000000_customer_portal.sql`](./supabase/migrations/20261106000000_customer_portal.sql)
+   para habilitar a consulta segura de passagens por clientes com e-mail verificado.
+6. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
+   e cadastre o e-mail `teste@manager.barcos-guara.invalid` com uma senha temporária
+   de pelo menos 12 caracteres. Depois execute
+   [`supabase/seed-renanzinho.sql`](./supabase/seed-renanzinho.sql) no SQL Editor.
+   O script cadastra o cliente Renanzinho, uma empresa, um barco, horários diários
+   fictícios e vincula o gerente ao cliente. A rota e o preço são apenas para teste;
+   substitua-os antes de aceitar reservas reais.
+7. Copie `.env.example` para `.env` e preencha:
+   - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
+     (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
+   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para a migração de
+     dados. A service role é secreta: nunca use o prefixo `VITE_`, não a publique
+     e remova-a do `.env` assim que terminar a migração.
 
-```powershell
-Copy-Item .env.example .env
-```
+## Migrar o banco MySQL existente
 
-Edite `.env` e configure:
+Antes de migrar, mantenha no `.env` as credenciais do MySQL de origem
+(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`) e as senhas atuais
+dos gerentes (`MANAGER_PASSWORD_CLIENTE1`, `MANAGER_PASSWORD_CLIENTE2` e
+`MANAGER_PASSWORD_CLIENTE3`). Cada senha de gerente deve ter pelo menos 12
+caracteres.
 
-- `DB_ADMIN_USER` e `DB_ADMIN_PASSWORD`: uma conta MySQL com permissão para
-  criar banco e usuário (por exemplo, a conta administrativa usada no HeidiSQL).
-- `DB_USER` e `DB_PASSWORD`: a conta restrita usada pela API. `db:setup`
-  cria essa conta, limitada a leitura e gravação no banco `taxi_nautico`.
-- `MANAGER_PASSWORD_CLIENTE1`, `MANAGER_PASSWORD_CLIENTE2` e
-  `MANAGER_PASSWORD_CLIENTE3`: senha individual de gerenciamento, com pelo
-  menos 12 caracteres, para cada cliente.
-
-Não compartilhe nem versione o arquivo `.env`.
-
-No terminal do projeto, rode uma vez:
+Com o MySQL ligado e o esquema SQL já aplicado no Supabase, execute:
 
 ```sh
-npm run db:setup
-npm run db:seed
+npm run db:migrate:supabase
 ```
 
-`db:setup` cria o banco, as tabelas e a conta restrita da aplicação. `db:seed` importa clientes e empresas de
-`src/data/clients.json` e `src/data/companies.json`, além dos horários iniciais.
-Ele não substitui horários já existentes.
+O script copia clientes, empresas, horários, embarcações, reservas e gastos do
+MySQL. Também cria as contas no Supabase Auth com as senhas atuais e as vincula
+aos respectivos clientes. O login continua usando o identificador do cliente e
+a senha; a conta de e-mail técnica é interna à aplicação.
 
-Inicie a API e o Vite em terminais separados:
+Depois de confirmar os dados e o login no Supabase, remova do `.env` as
+credenciais MySQL, as senhas antigas e a chave `SUPABASE_SERVICE_ROLE_KEY`.
+Nunca compartilhe nem versione o arquivo `.env`.
+
+## Rodar localmente
 
 ```sh
-npm run api
+npm install
 npm run dev
 ```
 
-Abra `http://localhost:5173`. O login usa o slug do cliente como usuário e a
-senha individual configurada no `.env`. A API escuta apenas em loopback e o
-Vite encaminha `/api` para ela.
+Abra o endereço mostrado pelo Vite. O front-end usa Supabase diretamente, sem
+servidor de API próprio. O MySQL e o `mysql2` são usados apenas pelo script de
+migração e podem ser removidos do ambiente depois de confirmar a transferência.
 
-Ao entrar no gerenciamento pela primeira vez em um navegador, os dados antigos
-desse cliente no `localStorage` são importados para o MySQL. Os dados não são
-removidos do navegador durante a importação.
+## Publicar o front-end
+
+Publique o projeto em um host estático compatível com Vite (por exemplo,
+Vercel ou Netlify), usando `npm run build` como comando de build e `dist` como
+diretório de publicação. Configure no painel do host somente
+`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. Nunca configure a service role
+como variável do front-end.
+
+Antes de liberar o site, configure no Supabase Auth a URL do site publicado e
+as URLs de redirecionamento. Revise as políticas da migração e teste os logins
+de cada gerente, as leituras públicas e a criação de reservas.
+
+## Contas de passageiros e login Google
+
+Passageiros usam **Minhas passagens** para criar uma conta com e-mail e senha,
+entrar com Google ou solicitar recuperação de senha. Passagens existentes são
+visíveis somente depois que o usuário confirma o mesmo e-mail informado na
+reserva; a política RLS valida a confirmação diretamente no Supabase Auth.
+
+Para habilitar Google:
+
+1. Configure um cliente OAuth Web no Google Cloud Console, com a origem local
+   `http://localhost:5173` e a origem do site publicado.
+2. No Supabase, abra **Authentication → Sign In / Providers → Google**, habilite
+   Google e preencha o Client ID e o Client Secret fornecidos pelo Google.
+3. No Google Cloud Console, configure como URI de redirecionamento autorizado
+   o callback exibido na página do provedor Google do Supabase:
+   `https://<project-ref>.supabase.co/auth/v1/callback`.
+4. Na configuração de URLs do Supabase Auth, inclua
+   `http://localhost:5173/minhas-passagens`, `http://localhost:5173/login` e as
+   rotas equivalentes do domínio publicado na lista de URLs de redirecionamento.
+5. Para login Google de gerente, entre primeiro com a senha atual e vincule a
+   conta em **Gerenciamento → Login com Google**. Habilite o vínculo manual de
+   identidades no Supabase Auth, pois a conta Google pode usar um e-mail
+   diferente do identificador técnico do gerente.
+
+O projeto oferece login com Google e e-mail/senha. Login direto por passkey
+(digital/rosto/PIN do dispositivo) ainda não está integrado; o Supabase Auth
+configurado aqui não fornece esse fluxo nativamente. O gerenciador de senhas do
+navegador ou sistema pode oferecer biometria para preencher uma senha salva,
+mas isso não é uma passkey do site.
+
+## Pagamentos via Pix com Mercado Pago
+
+O fluxo gera um Pix por reserva, calcula o total no banco pelo preço por
+passageiro e confirma a reserva somente depois da aprovação do Mercado Pago.
+O código não processa pagamentos até que a migração e as funções abaixo sejam
+implantadas e as contas conectadas.
+
+1. A migração
+   [`supabase/migrations/20261104000000_mercadopago_pix.sql`](./supabase/migrations/20261104000000_mercadopago_pix.sql)
+   deve estar aplicada ao projeto Supabase (veja a sequência acima). Se usar Supabase CLI, vincule o projeto e execute
+   `supabase db push`; caso contrário, execute a migração no SQL Editor depois
+   do esquema inicial.
+2. Crie uma aplicação na conta de desenvolvedor do Mercado Pago. Cadastre como
+   URL de redirecionamento OAuth exatamente
+   `https://<project-ref>.supabase.co/functions/v1/mercadopago-oauth-callback`.
+   Configure notificações de pagamento para
+   `https://<project-ref>.supabase.co/functions/v1/mercadopago-webhook` e use
+   a chave secreta de assinatura de webhook fornecida pelo Mercado Pago.
+3. Configure como **secrets das Edge Functions** no painel Supabase (ou com
+   `supabase secrets set`) os valores `MP_CLIENT_ID`, `MP_CLIENT_SECRET`,
+   `MP_REDIRECT_URI` (a URL OAuth acima), `MP_WEBHOOK_SECRET` e `APP_BASE_URL`
+   (a origem pública do site, sem caminho). As funções também usam as variáveis
+   padrão `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
+   Não coloque credenciais privadas em variáveis `VITE_` nem as envie pelo chat.
+4. Implante as funções `mercadopago-oauth-start`,
+   `mercadopago-oauth-callback`, `mercadopago-account-status`,
+   `create-pix-payment`, `pix-payment-status` e `mercadopago-webhook`.
+   Mantenha `verify_jwt = false` conforme `supabase/config.toml`; as funções
+   validam a sessão, o estado OAuth ou o token de checkout conforme o endpoint.
+5. Cada gerente deve entrar no gerenciamento do seu cliente e escolher
+   **Conectar Mercado Pago**. A autorização OAuth vincula a conta recebedora
+   somente àquele cliente. Use credenciais e contas de teste antes de aceitar
+   pagamentos reais.
 
 ## Dados de demonstração
 
 Os indicadores e gráficos em `src/data/demoReports.json` são demonstrativos.
-Reservas, barcos, horários e gastos são persistidos no MySQL, mas ainda não há
-processamento real de pagamento por Pix. O endpoint de reservas é público para
-permitir o agendamento e valida a viagem antes de gravá-la.
-
-## Cadastro das empresas
-
-Os registros de `src/data/companies.json` relacionam-se a `clients` pelo slug.
-Campos desconhecidos permanecem como `null`; datas seguem o formato ISO
-`AAAA-MM-DD`. Receita, despesas acumuladas, lucro, viagens concluídas e última
-viagem devem ser calculados a partir dos dados operacionais, não preenchidos
-manualmente nem inferidos dos relatórios demonstrativos.
+Reservas, barcos, horários e gastos são persistidos no Supabase. Cada Pix
+pendente mantém a vaga por 15 minutos; se não for pago nesse prazo, a reserva
+expira e a vaga volta a ficar disponível.

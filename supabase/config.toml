@@ -1,0 +1,11 @@
+[functions.mercadopago-oauth-callback]
+verify_jwt = false
+
+[functions.mercadopago-webhook]
+verify_jwt = false
+
+[functions.create-pix-payment]
+verify_jwt = false
+
+[functions.pix-payment-status]
+verify_jwt = false
