@@ -18,8 +18,18 @@ export function getSupabase() {
 }
 
 export function formatSupabaseError(error) {
-  if (error.code === 'PGRST116') return 'Registro não encontrado.';
-  if (error.code === '23505') return 'Já existe um registro com esses dados.';
-  if (error.code === '42501') return 'Sua conta não tem permissão para esta operação.';
-  return error.message || 'Não foi possível concluir a operação no Supabase.';
+  const message = error?.message ?? '';
+  const normalizedMessage = message.toLowerCase();
+  if (
+    normalizedMessage.includes('failed to fetch')
+    || normalizedMessage.includes('fetch failed')
+    || normalizedMessage.includes('network request failed')
+    || normalizedMessage.includes('networkerror')
+  ) {
+    return 'Não foi possível conectar ao Supabase. Verifique sua internet, a configuração da URL e se o projeto do Supabase está ativo.';
+  }
+  if (error?.code === 'PGRST116') return 'Registro não encontrado.';
+  if (error?.code === '23505') return 'Já existe um registro com esses dados.';
+  if (error?.code === '42501') return 'Sua conta não tem permissão para esta operação.';
+  return message || 'Não foi possível concluir a operação no Supabase.';
 }

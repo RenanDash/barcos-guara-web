@@ -26,7 +26,7 @@ function HomePage({ clients, clientsError = '' }) {
               <div className="eyebrow">Táxi aquático digital</div>
               <h1>Agende sua travessia com rapidez e segurança.</h1>
               <p>
-                Reserve horários flexíveis, veja disponibilidade e confirme sua viagem com pagamento por Pix.
+                Reserve horários flexíveis, veja disponibilidade e pague por Pix ou cartão de crédito.
                 Cada cliente recebe uma experiência personalizada com rotas e horários específicos.
               </p>
 
@@ -48,7 +48,7 @@ function HomePage({ clients, clientsError = '' }) {
                 className="hero__photo"
                 style={{
                   backgroundImage:
-                    "url('https://images.unsplash.com/photo-1567899365259-0df7f650f3bb?auto=format&fit=crop&w=1200&q=80')",
+                    "linear-gradient(135deg, rgba(7, 67, 91, 0.12), rgba(7, 67, 91, 0.32)), url('https://images.unsplash.com/photo-1567899365259-0df7f650f3bb?auto=format&fit=crop&w=1200&q=80')",
                 }}
               />
               <div className="hero__floating">
@@ -81,8 +81,8 @@ function HomePage({ clients, clientsError = '' }) {
 
               <article className="card">
                 <div className="card__icon">03</div>
-                <h3>Pagamento por Pix</h3>
-                <p>Receba o código QR do Pix e finalize a reserva com segurança e rapidez.</p>
+                <h3>Escolha como pagar</h3>
+                <p>Pague por Pix ou cartão de crédito no checkout seguro do Mercado Pago.</p>
               </article>
             </div>
           </div>

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { getPublicScheduleConfig, getTripsForDate } from '../data/scheduleStorage';
-import { createPixPayment, getPixPaymentStatus } from '../data/mercadoPago';
+import {
+  createMercadoPagoPayment,
+  getMercadoPagoPaymentStatus,
+} from '../data/mercadoPago';
+
+function getPendingPaymentStorageKey(clientSlug) {
+  return `pendingMercadoPagoPayment:${clientSlug}`;
+}
 
 function formatDate(date) {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -31,6 +38,7 @@ function getPriceAmount(price) {
 }
 
 function ClientPage({ client }) {
+  const location = useLocation();
   const today = new Date();
   const minDate = toDateInputValue(today);
   const maxDateValue = new Date(today);
@@ -49,6 +57,7 @@ function ClientPage({ client }) {
   const [bookingError, setBookingError] = useState('');
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
   const [paymentState, setPaymentState] = useState({ payment: null, error: '', copied: false });
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('pix');
   const [formData, setFormData] = useState({
     nome: '',
     telefone: '',
@@ -94,6 +103,46 @@ function ClientPage({ client }) {
   }, [client, minDate]);
 
   useEffect(() => {
+    if (!new URLSearchParams(location.search).has('payment_return')) return;
+
+    const storageKey = getPendingPaymentStorageKey(client.slug);
+    const storedPayment = sessionStorage.getItem(storageKey);
+    if (!storedPayment) {
+      setPaymentState({
+        payment: null,
+        error: 'Não foi possível localizar esta tentativa de pagamento neste navegador. Entre em contato com o operador antes de pagar novamente.',
+        copied: false,
+      });
+    } else {
+      try {
+        const payment = JSON.parse(storedPayment);
+        if (
+          typeof payment.bookingId !== 'string'
+          || typeof payment.checkoutToken !== 'string'
+          || payment.paymentMethod !== 'credit_card'
+        ) {
+          throw new Error('Invalid stored checkout data.');
+        }
+        setPaymentState({
+          payment: { ...payment, status: 'pending' },
+          error: '',
+          copied: false,
+        });
+        setDialogStep('booking');
+      } catch {
+        sessionStorage.removeItem(storageKey);
+        setPaymentState({
+          payment: null,
+          error: 'Não foi possível recuperar a tentativa de pagamento. Entre em contato com o operador antes de pagar novamente.',
+          copied: false,
+        });
+      }
+    }
+
+    window.history.replaceState(window.history.state, '', `${location.pathname}${location.hash}`);
+  }, [client.slug, location.hash, location.pathname, location.search]);
+
+  useEffect(() => {
     const dialogs = {
       date: dateDialogRef.current,
       trips: tripsDialogRef.current,
@@ -114,12 +163,18 @@ function ClientPage({ client }) {
 
   useEffect(() => {
     const payment = paymentState.payment;
+    if (
+      payment?.paymentMethod === 'credit_card'
+      && !['pending', 'in_process'].includes(payment.status)
+    ) {
+      sessionStorage.removeItem(getPendingPaymentStorageKey(client.slug));
+    }
     if (!payment || !['pending', 'in_process'].includes(payment.status)) return undefined;
 
     let active = true;
     const checkStatus = async () => {
       try {
-        const status = await getPixPaymentStatus(payment.bookingId, payment.checkoutToken);
+        const status = await getMercadoPagoPaymentStatus(payment.bookingId, payment.checkoutToken);
         if (active) {
           setPaymentState((current) => ({
             ...current,
@@ -139,7 +194,13 @@ function ClientPage({ client }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [paymentState.payment?.bookingId, paymentState.payment?.checkoutToken, paymentState.payment?.status]);
+  }, [
+    client.slug,
+    paymentState.payment?.bookingId,
+    paymentState.payment?.checkoutToken,
+    paymentState.payment?.paymentMethod,
+    paymentState.payment?.status,
+  ]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -210,7 +271,7 @@ function ClientPage({ client }) {
 
     try {
       if (!checkoutRequestIdRef.current) checkoutRequestIdRef.current = crypto.randomUUID();
-      const payment = await createPixPayment(client.slug, {
+      const payment = await createMercadoPagoPayment(client.slug, {
         date: selectedDate,
         tripId: selectedTrip.tripId,
         kind: selectedTrip.kind,
@@ -222,7 +283,31 @@ function ClientPage({ client }) {
         email: formData.email.trim(),
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
-      }, checkoutRequestIdRef.current);
+      }, checkoutRequestIdRef.current, selectedPaymentMethod);
+
+      if (payment.checkoutUrl) {
+        const checkoutUrl = new URL(payment.checkoutUrl);
+        if (
+          checkoutUrl.protocol !== 'https:'
+          || !['mercadopago.com', 'mercadopago.com.br'].some((domain) => (
+            checkoutUrl.hostname === domain || checkoutUrl.hostname.endsWith(`.${domain}`)
+          ))
+        ) {
+          throw new Error('O Mercado Pago retornou um endereço de checkout inválido.');
+        }
+        sessionStorage.setItem(
+          getPendingPaymentStorageKey(client.slug),
+          JSON.stringify({
+            bookingId: payment.bookingId,
+            checkoutToken: payment.checkoutToken,
+            amount: payment.amount,
+            expiresAt: payment.expiresAt,
+            paymentMethod: 'credit_card',
+          }),
+        );
+        window.location.assign(checkoutUrl.toString());
+        return;
+      }
       setPaymentState({ payment, error: '', copied: false });
     } catch (error) {
       setBookingError(`Não foi possível registrar a reserva: ${error.message}`);
@@ -280,8 +365,11 @@ function ClientPage({ client }) {
                 <h1>{`${card.originPlace} e ${card.destinationPlace}`}</h1>
               </div>
             </article>
-          ))}
+            ))}
         </section>
+        {paymentState.error && !paymentState.payment && (
+            <p className="management-error" role="alert">{paymentState.error}</p>
+        )}
       </main>
 
       <dialog
@@ -406,6 +494,7 @@ function ClientPage({ client }) {
                     setShowBookingDetails(false);
                     setBookingError('');
                     setPaymentState({ payment: null, error: '', copied: false });
+                    setSelectedPaymentMethod('pix');
                     checkoutRequestIdRef.current = crypto.randomUUID();
                     setDialogStep('booking');
                   }}
@@ -449,23 +538,29 @@ function ClientPage({ client }) {
         ref={bookingDialogRef}
         onCancel={handleDialogCancel}
       >
-        {selectedTrip && (
+        {(selectedTrip || paymentState.payment) && (
           <>
             <div className="section-head">
-              <h2>{paymentState.payment ? 'Pagamento via Pix' : 'Solicitar agendamento'}</h2>
+              <h2>
+                {paymentState.payment
+                  ? paymentState.payment.paymentMethod === 'credit_card'
+                    ? 'Pagamento com cartão'
+                    : 'Pagamento via Pix'
+                  : 'Solicitar agendamento'}
+              </h2>
             </div>
 
             {paymentState.payment ? (
               <div className="booking-form">
                 {paymentState.payment.status === 'paid' || paymentState.payment.status === 'approved' ? (
                   <p className="management-success" role="status">
-                    Pix aprovado! Sua reserva está confirmada.
+                    Pagamento aprovado! Sua reserva está confirmada.
                   </p>
                 ) : ['failed', 'expired', 'refunded', 'refund_pending'].includes(paymentState.payment.status) ? (
                   <>
                     <p className="management-error" role="alert">
                       {paymentState.payment.status === 'expired'
-                        ? 'O Pix expirou e a vaga foi liberada.'
+                        ? 'O prazo de pagamento expirou e a vaga foi liberada.'
                         : paymentState.payment.status === 'refunded'
                           ? 'O pagamento foi estornado. Entre em contato com o operador se tiver dúvidas.'
                           : paymentState.payment.status === 'refund_pending'
@@ -487,46 +582,54 @@ function ClientPage({ client }) {
                 ) : (
                   <>
                     <p>
-                      Escaneie o QR Code ou copie o código Pix. A vaga fica reservada até{' '}
+                      {paymentState.payment.paymentMethod === 'credit_card'
+                        ? 'Aguardando confirmação do pagamento com cartão pelo Mercado Pago.'
+                        : 'Escaneie o QR Code ou copie o código Pix.'}{' '}
+                      A vaga fica reservada até{' '}
                       {new Date(paymentState.payment.expiresAt).toLocaleTimeString('pt-BR', {
                         hour: '2-digit',
                         minute: '2-digit',
                       })}.
                     </p>
-                    {paymentState.payment.qrCodeBase64 && (
-                      <img
-                        src={`data:image/png;base64,${paymentState.payment.qrCodeBase64}`}
-                        alt="QR Code Pix do Mercado Pago"
-                        width="240"
-                        height="240"
-                      />
+                    {paymentState.payment.paymentMethod !== 'credit_card'
+                      && paymentState.payment.qrCodeBase64 && (
+                        <img
+                          src={`data:image/png;base64,${paymentState.payment.qrCodeBase64}`}
+                          alt="QR Code Pix do Mercado Pago"
+                          width="240"
+                          height="240"
+                        />
                     )}
                     <p>Total: {new Intl.NumberFormat('pt-BR', {
                       style: 'currency',
                       currency: 'BRL',
                     }).format(paymentState.payment.amount)}</p>
-                    <textarea
-                      aria-label="Pix Copia e Cola"
-                      readOnly
-                      value={paymentState.payment.pixCopyPaste ?? ''}
-                    />
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
-                          setPaymentState((current) => ({ ...current, copied: true, error: '' }));
-                        } catch {
-                          setPaymentState((current) => ({
-                            ...current,
-                            error: 'Não foi possível copiar. Selecione e copie o código Pix manualmente.',
-                          }));
-                        }
-                      }}
-                    >
-                      {paymentState.copied ? 'Pix copiado' : 'Copiar código Pix'}
-                    </button>
+                    {paymentState.payment.paymentMethod !== 'credit_card' && (
+                      <>
+                        <textarea
+                          aria-label="Pix Copia e Cola"
+                          readOnly
+                          value={paymentState.payment.pixCopyPaste ?? ''}
+                        />
+                        <button
+                          className="button button--secondary"
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
+                              setPaymentState((current) => ({ ...current, copied: true, error: '' }));
+                            } catch {
+                              setPaymentState((current) => ({
+                                ...current,
+                                error: 'Não foi possível copiar. Selecione e copie o código Pix manualmente.',
+                              }));
+                            }
+                          }}
+                        >
+                          {paymentState.copied ? 'Pix copiado' : 'Copiar código Pix'}
+                        </button>
+                      </>
+                    )}
                     <p role="status">
                       {paymentState.error || 'Aguardando confirmação do Mercado Pago...'}
                     </p>
@@ -643,6 +746,30 @@ function ClientPage({ client }) {
                 </div>
               </div>
 
+              <fieldset className="payment-method-options">
+                <legend>Forma de pagamento</legend>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="pix"
+                    checked={selectedPaymentMethod === 'pix'}
+                    onChange={() => setSelectedPaymentMethod('pix')}
+                  />
+                  <span><strong>Pix</strong><small>Pagamento instantâneo</small></span>
+                </label>
+                <label className="payment-method-option">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="credit_card"
+                    checked={selectedPaymentMethod === 'credit_card'}
+                    onChange={() => setSelectedPaymentMethod('credit_card')}
+                  />
+                  <span><strong>Cartão de crédito</strong><small>Checkout seguro do Mercado Pago</small></span>
+                </label>
+              </fieldset>
+
               <label>
                 Observação
                 <textarea
@@ -658,7 +785,11 @@ function ClientPage({ client }) {
                   Voltar
                 </button>
                 <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
-                  {isSubmittingBooking ? 'Gerando Pix...' : 'Gerar Pix'}
+                  {isSubmittingBooking
+                    ? 'Preparando pagamento...'
+                    : selectedPaymentMethod === 'credit_card'
+                      ? 'Pagar com cartão'
+                      : 'Gerar Pix'}
                 </button>
               </div>
             </form>

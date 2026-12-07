@@ -1,3 +1,9 @@
+[functions.mercadopago-account-status]
+verify_jwt = false
+
+[functions.mercadopago-oauth-start]
+verify_jwt = false
+
 [functions.mercadopago-oauth-callback]
 verify_jwt = false
 

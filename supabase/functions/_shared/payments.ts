@@ -11,6 +11,8 @@ export interface MercadoPagoPayment {
   transaction_amount: number;
   currency_id: string;
   payment_method_id: string;
+  payment_type_id?: string;
+  preference_id?: string | null;
   date_of_expiration?: string;
   point_of_interaction?: {
     transaction_data?: {
@@ -25,6 +27,7 @@ export interface BookingPayment {
   id: string;
   client_slug: string;
   payment_status: string;
+  payment_method: "pix" | "credit_card";
   payment_amount: number;
   payment_expires_at: string;
   provider_payment_id: string | null;
@@ -59,7 +62,7 @@ export async function refundPayment(
       body: "{}",
     },
   );
-  if (!response.ok) throw new Error("Could not refund the out-of-window payment.");
+  if (!response.ok) throw new Error("Could not refund the payment.");
 }
 
 export async function reconcilePayment(
@@ -73,11 +76,14 @@ export async function reconcilePayment(
 
   const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, booking.client_slug);
   const payment = await fetchMercadoPagoPayment(accessToken, paymentId);
+  const expectedPaymentMethod = booking.payment_method === "pix"
+    ? payment.payment_method_id === "pix" && payment.payment_type_id === "bank_transfer"
+    : booking.payment_method === "credit_card" && payment.payment_type_id === "credit_card";
   if (
     String(payment.id) !== paymentId
     || payment.external_reference !== booking.id
     || payment.currency_id !== "BRL"
-    || payment.payment_method_id !== "pix"
+    || !expectedPaymentMethod
     || String(payment.transaction_amount) !== String(Number(booking.payment_amount))
     || String(payment.collector_id) !== mpUserId
   ) {
@@ -113,7 +119,10 @@ export async function reconcilePayment(
     }
   }
 
-  if (new Date(booking.payment_expires_at).getTime() <= Date.now() && payment.status === "pending") {
+  if (
+    new Date(booking.payment_expires_at).getTime() <= Date.now()
+    && ["pending", "in_process"].includes(payment.status)
+  ) {
     await admin
       .from("bookings")
       .update({ payment_status: "expired" })

@@ -284,6 +284,7 @@ img {
 .hero__photo {
   width: 100%;
   min-height: 430px;
+  background-color: #9dcbd6;
   background-position: center;
   background-size: cover;
 }
@@ -805,6 +806,48 @@ button.calendar-day--selected:disabled {
   display: grid;
   gap: 15px;
   margin-top: 18px;
+}
+
+.payment-method-options {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.payment-method-options legend {
+  margin-bottom: 8px;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.payment-method-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.payment-method-option input[type="radio"] {
+  width: auto;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.payment-method-option span {
+  display: grid;
+  gap: 2px;
+}
+
+.payment-method-option small {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 400;
 }
 
 .form-row {
@@ -1942,12 +1985,19 @@ textarea {
     width: min(100% - 28px, 560px);
   }
 
+  html {
+    scroll-padding-top: 116px;
+  }
+
   .topbar__inner {
+    flex-wrap: wrap;
     min-height: 60px;
-    gap: 10px;
+    row-gap: 4px;
+    padding: 8px 0 9px;
   }
 
   .brand {
+    flex: 0 0 100%;
     font-size: 0.94rem;
   }
 
@@ -1958,12 +2008,27 @@ textarea {
   }
 
   .nav {
-    gap: 11px;
-    font-size: 0.83rem;
+    width: 100%;
+    flex: 1 1 100%;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 2px 0 4px;
+    font-size: 0.88rem;
+    white-space: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav > * {
+    flex: 0 0 auto;
   }
 
   .hero {
-    padding: 34px 0 24px;
+    padding: 28px 0 24px;
   }
 
   .hero__grid {
@@ -1971,7 +2036,25 @@ textarea {
   }
 
   .hero h1 {
-    font-size: clamp(2.2rem, 11vw, 3.15rem);
+    font-size: clamp(2rem, 9.5vw, 2.8rem);
+    line-height: 1.08;
+  }
+
+  .cta-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .cta-row .button {
+    min-width: 0;
+    padding-inline: 10px;
+    font-size: 0.88rem;
+  }
+
+  .cta-row .button:first-child {
+    grid-column: 1 / -1;
   }
 
   .hero__photo {
@@ -2033,17 +2116,26 @@ textarea {
   }
 
   .booking-dialog {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
     max-height: 92vh;
-    padding: 20px;
-    border-radius: 21px;
+    max-height: 92dvh;
+    margin: 0 auto;
+    padding: 20px 16px calc(18px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: 21px 21px 0 0;
   }
 
   .dialog-actions {
+    display: grid;
+    grid-template-columns: 1fr;
     gap: 9px;
   }
 
   .dialog-actions .button {
-    flex: 1 1 auto;
+    width: 100%;
   }
 
   .management-page,

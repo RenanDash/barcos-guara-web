@@ -22,7 +22,10 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
 5. Execute
    [`supabase/migrations/20261106000000_customer_portal.sql`](./supabase/migrations/20261106000000_customer_portal.sql)
    para habilitar a consulta segura de passagens por clientes com e-mail verificado.
-6. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
+6. Para habilitar pagamentos com cartão, execute
+   [`supabase/migrations/20261107000000_mercadopago_credit_card.sql`](./supabase/migrations/20261107000000_mercadopago_credit_card.sql)
+   depois das migrações anteriores.
+7. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
    e cadastre o e-mail `teste@manager.barcos-guara.invalid` com uma senha temporária
    de pelo menos 12 caracteres. Depois execute
    [`supabase/seed-renanzinho.sql`](./supabase/seed-renanzinho.sql) no SQL Editor.
@@ -112,18 +115,21 @@ configurado aqui não fornece esse fluxo nativamente. O gerenciador de senhas do
 navegador ou sistema pode oferecer biometria para preencher uma senha salva,
 mas isso não é uma passkey do site.
 
-## Pagamentos via Pix com Mercado Pago
+## Pagamentos via Pix e cartão com Mercado Pago
 
-O fluxo gera um Pix por reserva, calcula o total no banco pelo preço por
-passageiro e confirma a reserva somente depois da aprovação do Mercado Pago.
-O código não processa pagamentos até que a migração e as funções abaixo sejam
-implantadas e as contas conectadas.
+O cliente pode pagar por Pix ou cartão de crédito no Checkout Pro hospedado pelo
+Mercado Pago. O site não recebe nem armazena dados do cartão. O total é
+calculado no banco pelo preço por passageiro, e a reserva só é confirmada após
+a aprovação verificada pelo Mercado Pago. O código não processa pagamentos até
+que as migrações e funções abaixo sejam implantadas e as contas conectadas.
 
 1. A migração
    [`supabase/migrations/20261104000000_mercadopago_pix.sql`](./supabase/migrations/20261104000000_mercadopago_pix.sql)
-   deve estar aplicada ao projeto Supabase (veja a sequência acima). Se usar Supabase CLI, vincule o projeto e execute
-   `supabase db push`; caso contrário, execute a migração no SQL Editor depois
-   do esquema inicial.
+   e a migração
+   [`supabase/migrations/20261107000000_mercadopago_credit_card.sql`](./supabase/migrations/20261107000000_mercadopago_credit_card.sql)
+   devem estar aplicadas ao projeto Supabase (veja a sequência acima). Se usar
+   Supabase CLI, vincule o projeto e execute `supabase db push`; caso contrário,
+   execute as migrações em ordem no SQL Editor depois do esquema inicial.
 2. Crie uma aplicação na conta de desenvolvedor do Mercado Pago. Cadastre como
    URL de redirecionamento OAuth exatamente
    `https://<project-ref>.supabase.co/functions/v1/mercadopago-oauth-callback`.
@@ -133,22 +139,41 @@ implantadas e as contas conectadas.
 3. Configure como **secrets das Edge Functions** no painel Supabase (ou com
    `supabase secrets set`) os valores `MP_CLIENT_ID`, `MP_CLIENT_SECRET`,
    `MP_REDIRECT_URI` (a URL OAuth acima), `MP_WEBHOOK_SECRET` e `APP_BASE_URL`
-   (a origem pública do site, sem caminho). As funções também usam as variáveis
+   (a origem pública exata do site, sem caminho, por exemplo
+   `https://exemplo.com`). Esse valor também é usado para permitir chamadas
+   CORS do navegador; configure a origem correspondente em cada ambiente,
+   inclusive no desenvolvimento local. As funções também usam as variáveis
    padrão `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
    Não coloque credenciais privadas em variáveis `VITE_` nem as envie pelo chat.
 4. Implante as funções `mercadopago-oauth-start`,
    `mercadopago-oauth-callback`, `mercadopago-account-status`,
    `create-pix-payment`, `pix-payment-status` e `mercadopago-webhook`.
    Mantenha `verify_jwt = false` conforme `supabase/config.toml`; as funções
-   validam a sessão, o estado OAuth ou o token de checkout conforme o endpoint.
+   validam a conta conectada, o estado OAuth, os dados da reserva ou o token de
+   checkout conforme o endpoint.
 5. Cada gerente deve entrar no gerenciamento do seu cliente e escolher
    **Conectar Mercado Pago**. A autorização OAuth vincula a conta recebedora
    somente àquele cliente. Use credenciais e contas de teste antes de aceitar
-   pagamentos reais.
+   pagamentos reais. Teste o retorno do Checkout Pro, a aprovação e a expiração
+   do pagamento, além da confirmação da reserva pelo webhook.
+
+### Diagnóstico de erros de configuração
+
+- Se aparecer `column bookings.payment_status does not exist`, aplique a
+  migração `20261104000000_mercadopago_pix.sql` ao mesmo projeto Supabase usado
+  por `VITE_SUPABASE_URL`. Sem a CLI, execute o arquivo inteiro no SQL Editor,
+  depois das migrações anteriores.
+- Se a conta não puder ser verificada ou a conexão OAuth falhar com
+  `Failed to send a request to the Edge Function`, confirme que as funções
+  `mercadopago-account-status` e `mercadopago-oauth-start` estão implantadas,
+  que `APP_BASE_URL` corresponde exatamente à origem que abriu o site e que as
+  funções usam a configuração `verify_jwt = false` deste repositório. Verifique
+  também os logs das Edge Functions no painel Supabase; erros de secrets ou de
+  autenticação aparecem ali.
 
 ## Dados de demonstração
 
 Os indicadores e gráficos em `src/data/demoReports.json` são demonstrativos.
-Reservas, barcos, horários e gastos são persistidos no Supabase. Cada Pix
-pendente mantém a vaga por 15 minutos; se não for pago nesse prazo, a reserva
-expira e a vaga volta a ficar disponível.
+Reservas, barcos, horários e gastos são persistidos no Supabase. Cada pagamento
+pendente mantém a vaga por 15 minutos; se não for aprovado nesse prazo, a
+reserva expira e a vaga volta a ficar disponível.

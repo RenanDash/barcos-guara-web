@@ -679,10 +679,10 @@ function ManagementPage({ client, onLogout }) {
   const monthExpensesTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
   const paymentStatusLabels = {
     not_required: 'Reserva sem cobrança online',
-    pending: 'Aguardando Pix',
+    pending: 'Aguardando pagamento',
     paid: 'Pago',
     failed: 'Pagamento recusado',
-    expired: 'Pix expirado',
+    expired: 'Pagamento expirado',
     refunded: 'Pagamento estornado',
     refund_pending: 'Estorno em análise',
   };
@@ -741,7 +741,7 @@ function ManagementPage({ client, onLogout }) {
 
         <section className="management-card">
           <div className="section-head">
-            <h2>Receber pagamentos via Pix</h2>
+            <h2>Receber pagamentos via Pix e cartão</h2>
             <p>Conecte a conta Mercado Pago que receberá as reservas deste cliente.</p>
           </div>
           {mercadoPagoState.loading ? (

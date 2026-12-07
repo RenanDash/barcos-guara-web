@@ -1,12 +1,28 @@
-import { getSupabase } from './supabase';
+import { getSupabase, formatSupabaseError } from './supabase';
+
+function throwInvokeError(error) {
+  const message = formatSupabaseError(error);
+  throw new Error(message);
+}
+
+async function getFunctionErrorMessage(error, functionName) {
+  const response = error.context instanceof Response
+    ? await error.context.clone().json().catch(() => null)
+    : null;
+  if (response?.code === 'NOT_FOUND') {
+    return `A função ${functionName} não foi encontrada no projeto Supabase configurado.`;
+  }
+  return response?.error ?? response?.message ?? formatSupabaseError(error);
+}
 
 async function invokeFunction(name) {
-  const { data, error } = await getSupabase().functions.invoke(name);
-  if (error) {
-    const response = error.context instanceof Response ? await error.context.clone().json().catch(() => null) : null;
-    throw new Error(response?.error ?? error.message);
+  try {
+    const { data, error } = await getSupabase().functions.invoke(name);
+    if (error) throw new Error(await getFunctionErrorMessage(error, name));
+    return data;
+  } catch (error) {
+    throwInvokeError(error);
   }
-  return data;
 }
 
 export async function getMercadoPagoAccountStatus() {
@@ -14,33 +30,36 @@ export async function getMercadoPagoAccountStatus() {
 }
 
 export async function startMercadoPagoConnection() {
-  const { data, error } = await getSupabase().functions.invoke('mercadopago-oauth-start');
-  if (error) {
-    const response = error.context instanceof Response ? await error.context.clone().json().catch(() => null) : null;
-    throw new Error(response?.error ?? error.message);
+  try {
+    const { data, error } = await getSupabase().functions.invoke('mercadopago-oauth-start');
+    if (error) throw new Error(await getFunctionErrorMessage(error, 'mercadopago-oauth-start'));
+    if (!data?.authorizationUrl) throw new Error('O Mercado Pago não retornou o link de autorização.');
+    return data.authorizationUrl;
+  } catch (error) {
+    throwInvokeError(error);
   }
-  if (!data?.authorizationUrl) throw new Error('O Mercado Pago não retornou o link de autorização.');
-  return data.authorizationUrl;
 }
 
-export async function createPixPayment(clientSlug, booking, checkoutRequestId) {
-  const { data, error } = await getSupabase().functions.invoke('create-pix-payment', {
-    body: { clientSlug, booking, checkoutRequestId },
-  });
-  if (error) {
-    const response = error.context instanceof Response ? await error.context.clone().json().catch(() => null) : null;
-    throw new Error(response?.error ?? error.message);
+export async function createMercadoPagoPayment(clientSlug, booking, checkoutRequestId, paymentMethod) {
+  try {
+    const { data, error } = await getSupabase().functions.invoke('create-pix-payment', {
+      body: { clientSlug, booking, checkoutRequestId, paymentMethod },
+    });
+    if (error) throw new Error(await getFunctionErrorMessage(error, 'create-pix-payment'));
+    return data;
+  } catch (error) {
+    throwInvokeError(error);
   }
-  return data;
 }
 
-export async function getPixPaymentStatus(bookingId, checkoutToken) {
-  const { data, error } = await getSupabase().functions.invoke('pix-payment-status', {
-    body: { bookingId, checkoutToken },
-  });
-  if (error) {
-    const response = error.context instanceof Response ? await error.context.clone().json().catch(() => null) : null;
-    throw new Error(response?.error ?? error.message);
+export async function getMercadoPagoPaymentStatus(bookingId, checkoutToken) {
+  try {
+    const { data, error } = await getSupabase().functions.invoke('pix-payment-status', {
+      body: { bookingId, checkoutToken },
+    });
+    if (error) throw new Error(await getFunctionErrorMessage(error, 'pix-payment-status'));
+    return data;
+  } catch (error) {
+    throwInvokeError(error);
   }
-  return data;
 }

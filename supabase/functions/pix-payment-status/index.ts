@@ -17,7 +17,7 @@ Deno.serve(async (request) => {
     const admin = createAdminClient();
     const { data: booking, error } = await admin
       .from("bookings")
-      .select("id, client_slug, payment_status, payment_amount, payment_expires_at, provider_payment_id, checkout_token")
+      .select("id, client_slug, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, checkout_token")
       .eq("id", bookingId)
       .eq("checkout_token", checkoutToken)
       .maybeSingle();

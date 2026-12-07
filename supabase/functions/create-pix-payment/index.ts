@@ -43,12 +43,14 @@ Deno.serve(async (request) => {
   try {
     const body = await request.json();
     const { clientSlug, booking, checkoutRequestId } = body ?? {};
+    const paymentMethod = body?.paymentMethod ?? "pix";
     bookingId = String(checkoutRequestId ?? "");
     if (
       typeof clientSlug !== "string"
       || typeof booking !== "object"
       || booking === null
       || !uuidPattern.test(bookingId)
+      || !["pix", "credit_card"].includes(paymentMethod)
     ) {
       return jsonResponse({ error: "Dados de pagamento inválidos." }, 400);
     }
@@ -58,12 +60,13 @@ Deno.serve(async (request) => {
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const checkoutToken = crypto.randomUUID();
 
-    const { data: hold, error: holdError } = await admin.rpc("create_pending_booking", {
+    const { data: hold, error: holdError } = await admin.rpc("create_pending_booking_with_method", {
       p_client_slug: clientSlug,
       p_booking: booking,
       p_booking_id: bookingId,
       p_checkout_token: checkoutToken,
       p_expires_at: expiresAt,
+      p_payment_method: paymentMethod,
     });
     if (holdError) {
       return jsonResponse({ error: holdError.message }, holdError.code === "P0001" ? 409 : 400);
@@ -76,7 +79,117 @@ Deno.serve(async (request) => {
         status: hold.status,
         amount: hold.amount,
         expiresAt: hold.expiresAt,
+        paymentMethod,
       }, 200);
+    }
+
+    if (paymentMethod === "credit_card") {
+      let preference: { id: string | number; init_point?: string };
+      if (hold.providerPreferenceId) {
+        const preferenceResponse = await fetch(
+          `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(hold.providerPreferenceId)}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+        );
+        if (!preferenceResponse.ok) {
+          throw new Error("Não foi possível recuperar o checkout de cartão. Consulte o status da reserva antes de tentar novamente.");
+        }
+        preference = await preferenceResponse.json();
+      } else {
+        const appBaseUrl = requiredEnv("APP_BASE_URL").replace(/\/+$/, "");
+        const returnUrl = `${appBaseUrl}/${encodeURIComponent(clientSlug)}?payment_return=1`;
+        const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+            "X-Idempotency-Key": bookingId,
+          },
+          body: JSON.stringify({
+            items: [{
+              id: bookingId,
+              title: `Passagem náutica - ${hold.route}`,
+              quantity: 1,
+              unit_price: Number(hold.amount),
+              currency_id: "BRL",
+            }],
+            payer: {
+              name: String(booking.nome).trim(),
+              email: String(booking.email).trim().toLowerCase(),
+            },
+            external_reference: bookingId,
+            notification_url: `${requiredEnv("SUPABASE_URL")}/functions/v1/mercadopago-webhook?client_slug=${encodeURIComponent(clientSlug)}`,
+            back_urls: {
+              success: `${returnUrl}&checkout_result=success`,
+              pending: `${returnUrl}&checkout_result=pending`,
+              failure: `${returnUrl}&checkout_result=failure`,
+            },
+            auto_return: "approved",
+            expires: true,
+            expiration_date_from: new Date().toISOString(),
+            expiration_date_to: hold.expiresAt,
+            payment_methods: {
+              excluded_payment_types: [
+                { id: "debit_card" },
+                { id: "prepaid_card" },
+                { id: "ticket" },
+                { id: "bank_transfer" },
+                { id: "atm" },
+                { id: "account_money" },
+              ],
+              installments: 12,
+            },
+          }),
+        });
+
+        if (!preferenceResponse.ok) {
+          return jsonResponse({ error: "O Mercado Pago não conseguiu iniciar o pagamento com cartão. Confira os dados e tente novamente." }, 502);
+        }
+        preference = await preferenceResponse.json();
+        if (!preference.id || !preference.init_point) {
+          throw new Error("O Mercado Pago não retornou o link seguro do checkout.");
+        }
+        const { error: savePreferenceError } = await admin
+          .from("bookings")
+          .update({ provider_preference_id: String(preference.id) })
+          .eq("id", bookingId)
+          .eq("payment_status", "pending")
+          .is("provider_preference_id", null);
+        if (savePreferenceError) {
+          return jsonResponse({ error: "O checkout foi criado; consulte o status da reserva antes de tentar novamente." }, 503);
+        }
+
+        const { data: savedBooking, error: savedBookingError } = await admin
+          .from("bookings")
+          .select("provider_preference_id")
+          .eq("id", bookingId)
+          .single();
+        if (savedBookingError || !savedBooking?.provider_preference_id) {
+          return jsonResponse({ error: "O checkout foi criado; consulte o status da reserva antes de tentar novamente." }, 503);
+        }
+        if (savedBooking.provider_preference_id !== String(preference.id)) {
+          const existingPreferenceResponse = await fetch(
+            `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(savedBooking.provider_preference_id)}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } },
+          );
+          if (!existingPreferenceResponse.ok) {
+            throw new Error("Não foi possível recuperar o checkout de cartão. Consulte o status da reserva antes de tentar novamente.");
+          }
+          preference = await existingPreferenceResponse.json();
+        }
+      }
+
+      if (!preference.init_point) {
+        throw new Error("O Mercado Pago não retornou o link seguro do checkout.");
+      }
+      return jsonResponse({
+        bookingId: hold.id,
+        checkoutToken: hold.checkoutToken,
+        status: hold.status,
+        amount: hold.amount,
+        expiresAt: hold.expiresAt,
+        paymentMethod,
+        checkoutUrl: preference.init_point,
+      });
     }
 
     let payment: MercadoPagoPayment;
@@ -125,6 +238,7 @@ Deno.serve(async (request) => {
     if (
       String(payment.external_reference) !== bookingId
       || payment.payment_method_id !== "pix"
+      || payment.payment_type_id !== "bank_transfer"
       || payment.currency_id !== "BRL"
       || Number(payment.transaction_amount) !== Number(hold.amount)
       || String(payment.collector_id) !== mpUserId
@@ -135,7 +249,7 @@ Deno.serve(async (request) => {
     if (!["pending", "in_process"].includes(payment.status)) {
       const { data: savedBooking, error: bookingError } = await admin
         .from("bookings")
-        .select("id, client_slug, payment_status, payment_amount, payment_expires_at, provider_payment_id, checkout_token")
+        .select("id, client_slug, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, checkout_token")
         .eq("id", bookingId)
         .single();
       if (bookingError) throw new Error("Could not load the saved reservation.");

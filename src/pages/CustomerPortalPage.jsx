@@ -13,10 +13,10 @@ import {
 
 const paymentLabels = {
   not_required: 'Pagamento não registrado',
-  pending: 'Aguardando Pix',
+  pending: 'Aguardando pagamento',
   paid: 'Pago',
   failed: 'Pagamento recusado',
-  expired: 'Pix expirado',
+  expired: 'Pagamento expirado',
   refunded: 'Estornado',
   refund_pending: 'Estorno em análise',
 };
