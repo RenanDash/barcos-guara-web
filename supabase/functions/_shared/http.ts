@@ -1,4 +1,4 @@
-const appBaseUrl = Deno.env.get("APP_BASE_URL");
+const appBaseUrl = Deno.env.get("APP_BASE_URL") || "https://teste2.d2yvfdx5qxxyov.amplifyapp.com";
 
 export const corsHeaders = {
   "Access-Control-Allow-Origin": appBaseUrl ? new URL(appBaseUrl).origin : "null",

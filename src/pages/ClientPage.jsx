@@ -373,7 +373,7 @@ function ClientPage({ client }) {
       </main>
 
       <dialog
-        className="booking-dialog"
+        className="booking-dialog booking-dialog--date"
         ref={dateDialogRef}
         onCancel={handleDialogCancel}
       >

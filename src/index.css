@@ -1089,6 +1089,14 @@ textarea {
   margin-top: 8px;
 }
 
+.booking-dialog--date .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-top: 12px;
+  background: #fff;
+}
+
 .dialog-actions .button:disabled {
   transform: none;
   opacity: 0.48;
