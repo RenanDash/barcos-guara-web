@@ -22,7 +22,7 @@ function ClientRoute({ clients, loadingError, loading }) {
   return <ClientPage client={client} />;
 }
 
-function ManagementRoute({ clients, managerSlug, loading, onLogout }) {
+function ManagementRoute({ clients, managerSlug, loading, onLogout, onClientUpdate }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
   if (loading) return <p className="container">Conectando ao banco...</p>;
@@ -30,7 +30,13 @@ function ManagementRoute({ clients, managerSlug, loading, onLogout }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <ManagementPage client={managerClient} onLogout={onLogout} />;
+  return (
+    <ManagementPage
+      client={managerClient}
+      onLogout={onLogout}
+      onClientUpdate={onClientUpdate}
+    />
+  );
 }
 
 function DashboardRoute({ clients, managerSlug, loading }) {
@@ -52,6 +58,15 @@ function App() {
     authError: '',
   });
   const [managerSlug, setManagerSlug] = useState(sessionStorage.getItem(MANAGER_SESSION_KEY));
+
+  const handleClientUpdate = (updatedClient) => {
+    setClientsState((current) => ({
+      ...current,
+      clients: current.clients.map((client) => (
+        client.slug === updatedClient.slug ? updatedClient : client
+      )),
+    }));
+  };
 
   useEffect(() => {
     let active = true;
@@ -111,7 +126,18 @@ function App() {
             ? <p className="container">Conectando ao banco...</p>
             : <CustomerPortalPage managerSlug={managerSlug} />}
         />
-        <Route path="/gerenciamento" element={<ManagementRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} onLogout={() => setManagerSlug(null)} />} />
+        <Route
+          path="/gerenciamento"
+          element={(
+            <ManagementRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              onLogout={() => setManagerSlug(null)}
+              onClientUpdate={handleClientUpdate}
+            />
+          )}
+        />
         <Route path="/gerenciamento/dashboard" element={<DashboardRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} />} />
         <Route path="/:clientSlug" element={<ClientRoute clients={clientsState.clients} loading={clientsState.loading} loadingError={clientsState.error} />} />
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -25,14 +25,16 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
 6. Para habilitar pagamentos com cartão, execute
    [`supabase/migrations/20261107000000_mercadopago_credit_card.sql`](./supabase/migrations/20261107000000_mercadopago_credit_card.sql)
    depois das migrações anteriores.
-7. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
+7. Para permitir que cada gerente escolha a cor principal da página do cliente,
+   execute [`supabase/migrations/20261208000000_manager_primary_color.sql`](./supabase/migrations/20261208000000_manager_primary_color.sql).
+8. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
    e cadastre o e-mail `teste@manager.barcos-guara.invalid` com uma senha temporária
    de pelo menos 12 caracteres. Depois execute
    [`supabase/seed-renanzinho.sql`](./supabase/seed-renanzinho.sql) no SQL Editor.
    O script cadastra o cliente Renanzinho, uma empresa, um barco, horários diários
    fictícios e vincula o gerente ao cliente. A rota e o preço são apenas para teste;
    substitua-os antes de aceitar reservas reais.
-7. Copie `.env.example` para `.env` e preencha:
+9. Copie `.env.example` para `.env` e preencha:
    - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
      (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
    - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para a migração de

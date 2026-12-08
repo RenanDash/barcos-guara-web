@@ -16,6 +16,9 @@
   --card-strong: #f2f2f7;
   --primary: #007aff;
   --primary-dark: #0066d6;
+  --primary-text: #005fc7;
+  --primary-foreground: #ffffff;
+  --primary-dark-foreground: #ffffff;
   --secondary: #e8f2ff;
   --accent: #ff9f0a;
   --text: #1c1c1e;
@@ -69,12 +72,12 @@ button {
 }
 
 a {
-  color: var(--primary);
+  color: var(--primary-text);
   text-decoration: none;
 }
 
 a:hover {
-  color: var(--primary-dark);
+  color: var(--primary-text);
 }
 
 button:focus-visible,
@@ -140,7 +143,7 @@ img {
   height: 38px;
   place-items: center;
   border-radius: 12px;
-  color: #fff;
+  color: var(--primary-foreground);
   background: var(--primary);
   box-shadow: 0 3px 8px rgba(0, 122, 255, 0.2);
   font-size: 1.15rem;
@@ -160,7 +163,7 @@ img {
 }
 
 .nav a:hover {
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .hero {
@@ -237,13 +240,13 @@ img {
 }
 
 .button--primary {
-  color: #fff;
+  color: var(--primary-foreground);
   background: var(--primary);
   box-shadow: 0 4px 10px rgba(0, 122, 255, 0.18);
 }
 
 .button--primary:hover {
-  color: #fff;
+  color: var(--primary-dark-foreground);
   background: var(--primary-dark);
 }
 
@@ -401,14 +404,60 @@ img {
 }
 
 .client-page {
-  padding: 34px 0 58px;
+  padding: 34px 0 calc(94px + env(safe-area-inset-bottom));
 }
 
 .client-page__footer {
-  padding: 18px 14px;
+  display: flex;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  align-items: center;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 10px calc(5px + env(safe-area-inset-bottom));
   color: #000;
-  font-size: 1.02rem;
+  background: transparent;
   text-align: center;
+}
+
+.client-page__footer-credit {
+  font-size: 0.5rem;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.client-page__footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.client-page__footer-brand:hover {
+  color: inherit;
+}
+
+.client-page__instagram-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.client-page__instagram-dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.client-page__footer-logo {
+  display: block;
+  width: min(140px, 45vw);
+  height: auto;
 }
 
 .destination-grid {
@@ -536,8 +585,8 @@ img {
   transform: translate(-50%, -50%);
   border: 1px solid rgba(255, 255, 255, 0.65);
   border-radius: 16px;
-  color: #fff;
-  background: rgba(0, 122, 255, 0.92);
+  color: var(--primary-foreground);
+  background: var(--primary);
   box-shadow: 0 8px 22px rgba(0, 70, 160, 0.24);
   font: inherit;
   font-size: clamp(1.1rem, 2.5vw, 1.45rem);
@@ -550,7 +599,8 @@ img {
 
 .booking-cta:hover {
   transform: translate(-50%, -50%) scale(1.025);
-  background: #0066d6;
+  color: var(--primary-dark-foreground);
+  background: var(--primary-dark);
 }
 
 .booking-cta:disabled {
@@ -598,7 +648,7 @@ img {
   height: 42px;
   border: 1px solid #d9d9de;
   border-radius: 13px;
-  color: var(--primary);
+  color: var(--primary-text);
   background: #f2f2f7;
   font: inherit;
   font-size: 1.5rem;
@@ -668,7 +718,7 @@ button.calendar-day--selected:not(:disabled):hover,
 button.calendar-day--selected:not(:disabled):focus-visible,
 button.calendar-day--selected:disabled {
   border-color: var(--primary);
-  color: #fff;
+  color: var(--primary-foreground);
   background: var(--primary);
 }
 
@@ -782,7 +832,7 @@ button.calendar-day--selected:disabled {
   align-items: center;
   padding: 8px 12px;
   border-radius: 12px;
-  color: #005fc7;
+  color: var(--primary-text);
   background: #eaf3ff;
   font-weight: 700;
 }
@@ -1170,11 +1220,53 @@ textarea {
   cursor: not-allowed;
 }
 
+.management-shortcut__icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid #d5e7ff;
+  border-radius: 12px;
+  color: #075fb8;
+  background: #eaf3ff;
+}
+
+.management-shortcut__icon svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
 .management-shortcut__title {
   color: var(--text);
   font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+
+.management-shortcut__action {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: space-between;
+  align-self: start;
+  gap: 12px;
+  margin-top: 2px;
+  padding: 6px 11px;
+  border: 1px solid #cbdcf2;
+  border-radius: 999px;
+  color: #075fb8;
+  background: #eaf3ff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.management-shortcut:hover .management-shortcut__action {
+  border-color: #a9c5e8;
+  background: #dcecff;
 }
 
 .management-registration-list {
@@ -1293,6 +1385,41 @@ textarea {
   color: var(--text);
   background: #fff;
   box-shadow: 0 5px 18px rgba(28, 28, 30, 0.055);
+}
+
+.management-color-setting {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.management-color-picker {
+  min-width: 220px;
+  color: var(--text);
+}
+
+.management-color-picker__control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.management-color-picker input[type="color"] {
+  width: 64px;
+  height: 46px;
+  min-height: 46px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.management-color-picker output {
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
 }
 
 .management-card.management-category--weekly {
@@ -2088,7 +2215,7 @@ textarea {
   }
 
   .client-page {
-    padding: 22px 0 42px;
+    padding: 22px 0 calc(94px + env(safe-area-inset-bottom));
   }
 
   .client-page__banner {
@@ -2125,15 +2252,19 @@ textarea {
 
   .booking-dialog {
     position: fixed;
-    inset: auto 0 0;
-    width: 100%;
-    max-height: 92vh;
-    max-height: 92dvh;
-    margin: 0 auto;
+    inset: 50% auto auto 50%;
+    width: min(560px, calc(100% - 28px));
+    max-height: min(90vh, 90dvh);
+    margin: 0;
+    transform: translate(-50%, -50%);
     padding: 20px 16px calc(18px + env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
-    border-radius: 21px 21px 0 0;
+    border-radius: 21px;
+  }
+
+  .management-dialog {
+    min-width: 0;
   }
 
   .dialog-actions {
@@ -2152,10 +2283,26 @@ textarea {
     padding: 25px 0 42px;
   }
 
+  .management-page {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+
   .management-card,
   .report-panel {
     padding: 18px;
     border-radius: 18px;
+  }
+
+  .management-color-setting {
+    align-items: stretch;
+  }
+
+  .management-color-picker {
+    min-width: 0;
+  }
+
+  .management-color-setting > .button {
+    width: 100%;
   }
 
   .management-analysis {
@@ -2189,13 +2336,73 @@ textarea {
   }
 
   .management-shortcuts {
-    grid-template-columns: 1fr;
-    gap: 10px;
+    position: fixed;
+    z-index: 20;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    width: 100%;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
   }
 
-  .management-shortcut {
-    min-height: 100px;
-    padding: 18px;
+  .management-shortcuts .management-shortcut {
+    min-width: 0;
+    min-height: 64px;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    padding: 6px 2px;
+    border: 0;
+    border-radius: 12px;
+    color: var(--muted);
+    background: transparent;
+    box-shadow: none;
+    text-align: center;
+  }
+
+  .management-shortcuts .management-shortcut:hover {
+    transform: none;
+    border-color: transparent;
+    background: var(--card-strong);
+    box-shadow: none;
+  }
+
+  .management-shortcuts .management-shortcut__icon {
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: 50%;
+    color: var(--muted);
+    background: transparent;
+  }
+
+  .management-shortcuts .management-shortcut__title {
+    color: inherit;
+    font-size: 0.64rem;
+    letter-spacing: 0;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .management-shortcuts .management-shortcut > span:not(.management-shortcut__icon):not(.management-shortcut__title) {
+    display: none;
+  }
+
+  .management-shortcuts .management-shortcut:hover .management-shortcut__icon,
+  .management-shortcuts .management-shortcut:focus-visible .management-shortcut__icon,
+  .management-shortcuts .management-shortcut:active .management-shortcut__icon {
+    color: var(--primary-text);
+    background: var(--secondary);
+  }
+
+  .management-nav__dashboard,
+  .management-nav__client {
+    display: none;
   }
 
   .management-title {
@@ -2205,15 +2412,108 @@ textarea {
   .management-registration-item {
     align-items: stretch;
     flex-direction: column;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .management-registration-item > * {
+    min-width: 0;
   }
 
   .management-registration-item .management-category__actions {
+    width: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .management-registration-item .management-category__actions .button {
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+
+  .management-table-wrap {
+    flex: 0 1 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: visible;
+    border: 0;
+  }
+
+  .management-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .management-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .management-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .management-table tbody tr {
+    display: grid;
+    gap: 7px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+  }
+
+  .management-table tbody th,
+  .management-table tbody td {
+    display: grid;
+    gap: 3px;
+    padding: 4px 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .management-table tbody th::before,
+  .management-table tbody td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 600;
   }
 
   .management-nav {
     flex-wrap: wrap;
     justify-content: center;
+  }
+
+  .management-topbar__inner {
+    flex-wrap: nowrap;
+    min-height: 60px;
+    row-gap: 0;
+  }
+
+  .management-topbar__inner .brand {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .management-topbar__inner .management-nav {
+    width: auto;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 0;
+    overflow: visible;
+    padding: 0;
   }
 
   .reports-page__title {
@@ -2237,5 +2537,344 @@ textarea {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    color: #f5f5f7;
+    background: #1f1f1f;
+    --bg: #1f1f1f;
+    --bg-soft: #252525;
+    --card: #292929;
+    --card-strong: #343434;
+    --primary: #0756ad;
+    --primary-dark: #06478f;
+    --secondary: #24384b;
+    --text: #f5f5f7;
+    --muted: #b8b8bf;
+    --success: #70d993;
+    --danger: #ff7b82;
+    --border: #45454d;
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+    --category-weekly-border: #4a6b89;
+    --category-weekly-background: linear-gradient(135deg, #304a63, #294259);
+    --category-tours-border: #3b604b;
+    --category-tours-background: linear-gradient(135deg, #293e32, #223329);
+    --category-special-border: #674641;
+    --category-special-background: linear-gradient(135deg, #44312e, #352927);
+  }
+
+  html,
+  body {
+    color: var(--text);
+    background: var(--bg);
+  }
+
+  a,
+  .text-button {
+    color: #80bdff;
+  }
+
+  a:hover,
+  .text-button:hover {
+    color: #a4d1ff;
+  }
+
+  .topbar {
+    border-color: #3b3b40;
+    background: rgba(31, 31, 31, 0.9);
+  }
+
+  .button--secondary,
+  .button--secondary:hover,
+  .hero__floating,
+  .client-card,
+  .calendar-nav,
+  .calendar-day,
+  .schedule-group,
+  .schedule-item,
+  .payment-method-option,
+  .passenger-control,
+  input,
+  select,
+  textarea,
+  .booking-dialog,
+  .management-dialog,
+  .empty-state,
+  .management-shortcut,
+  .management-card,
+  .management-analysis,
+  .management-trip,
+  .management-saved-trip,
+  .management-booking-customer,
+  .report-metric,
+  .report-panel {
+    border-color: var(--border);
+    color: var(--text);
+    background: var(--card);
+  }
+
+  .management-shortcut__action {
+    border-color: #3a5876;
+    color: #b8d9ff;
+    background: #24384b;
+  }
+
+  .management-shortcut:hover .management-shortcut__action {
+    border-color: #5b86b2;
+    background: #2b4560;
+  }
+
+  .hero__floating {
+    border-color: #515159;
+  }
+
+  .eyebrow,
+  .card__icon {
+    border-color: #3a5876;
+    color: #b8d9ff;
+    background: #24384b;
+  }
+
+  .client-page__footer {
+    color: var(--text);
+  }
+
+  .client-page__footer-logo {
+    filter: invert(1);
+  }
+
+  .calendar-nav {
+    color: #a8d2ff;
+    background: var(--card-strong);
+  }
+
+  .passenger-control__button {
+    color: #80bdff;
+  }
+
+  .button:disabled,
+  .button:disabled:hover,
+  .booking-cta:disabled,
+  .management-shortcut:disabled {
+    opacity: 0.68;
+  }
+
+  .calendar-nav:disabled,
+  .calendar-day--disabled,
+  button.calendar-day:disabled {
+    border-color: #424247;
+    color: #a0a0a7;
+    background: #303034;
+  }
+
+  button.calendar-day:not(:disabled):hover,
+  button.calendar-day:not(:disabled):focus-visible {
+    border-color: #5b86b2;
+    background: #2b3c4d;
+  }
+
+  .schedule-group h3 {
+    color: var(--text);
+  }
+
+  .time-badge {
+    color: #b8d9ff;
+    background: #24384b;
+  }
+
+  .pill {
+    border-color: #3e6b4d;
+    color: #8fe2a8;
+    background: #263b2d;
+  }
+
+  .calendar-day--selected,
+  button.calendar-day--selected:not(:disabled):hover,
+  button.calendar-day--selected:not(:disabled):focus-visible,
+  button.calendar-day--selected:disabled {
+    color: var(--primary-foreground);
+    background: var(--primary);
+  }
+
+  label,
+  .passenger-field {
+    color: #e2e2e6;
+  }
+
+  .passenger-control__value,
+  .management-form input,
+  .special-trip-form input,
+  .management-dialog .management-form input {
+    color: var(--text);
+    background: var(--card);
+  }
+
+  input::placeholder,
+  textarea::placeholder,
+  .management-dialog .management-form input::placeholder {
+    color: #a7a7ae;
+  }
+
+  input[type="date"],
+  input[type="time"],
+  input[type="number"],
+  .dashboard-filters input {
+    color-scheme: dark;
+  }
+
+  .passenger-control__button:hover:not(:disabled) {
+    background: #2b3c4d;
+  }
+
+  .summary-box {
+    border-color: #38536d;
+    background: #222f3d;
+  }
+
+  .summary-box p {
+    color: #d7e8f9;
+  }
+
+  .booking-dialog .section-head p,
+  .booking-dialog label,
+  .booking-dialog .summary-box p,
+  .booking-dialog .schedule-item__meta span,
+  .booking-dialog__close {
+    color: var(--muted);
+  }
+
+  .booking-dialog .schedule-item--selectable {
+    color: var(--text);
+  }
+
+  .booking-dialog .time-badge {
+    color: #b8d9ff;
+    background: #24384b;
+  }
+
+  .booking-dialog .pill {
+    border-color: #3e6b4d;
+    color: #8fe2a8;
+    background: #263b2d;
+  }
+
+  .booking-dialog .button--secondary,
+  .management-category .button--secondary,
+  .management-analysis .button--secondary,
+  .management-category .button--secondary:hover,
+  .management-analysis .button--secondary:hover,
+  .booking-dialog__close,
+  .booking-dialog__close:hover {
+    border-color: var(--border);
+    color: var(--text);
+    background: var(--card-strong);
+  }
+
+  .booking-dialog--date .dialog-actions {
+    background: var(--card);
+  }
+
+  .management-registration-item,
+  .management-table-wrap,
+  .management-table th,
+  .management-table td,
+  .dashboard-bar-chart,
+  .report-table th,
+  .report-table td,
+  .report-list__row {
+    border-color: #414147;
+  }
+
+  .management-table thead th,
+  .management-saved-trip {
+    color: var(--text);
+    background: var(--card-strong);
+  }
+
+  .management-category .section-head p,
+  .management-category--weekly .section-head h2,
+  .management-category--tours .section-head h2,
+  .management-category--special .section-head h2,
+  .management-analysis__header h2,
+  .management-form .expense-recurring-option,
+  .management-dialog .weekday-picker legend,
+  .management-dialog .weekday-option,
+  .weekday-option,
+  .management-booking-customer,
+  .dashboard-bar-chart__group small,
+  .dashboard-breakdown__label strong,
+  .report-table tbody th,
+  .report-list__row strong {
+    color: var(--text);
+  }
+
+  .management-expenses {
+    border-color: #5d4c35;
+    background: linear-gradient(135deg, #383126, #2d2922);
+  }
+
+  .management-bookings {
+    border-color: #38536a;
+    background: linear-gradient(135deg, #293844, #222e37);
+  }
+
+  .management-expenses__total,
+  .report-insight strong {
+    color: #ffd18a;
+  }
+
+  .management-analysis {
+    border-color: #38536a;
+    background: linear-gradient(135deg, #293844, #222e37);
+  }
+
+  .management-analysis__profit-value,
+  .management-success {
+    color: var(--success);
+  }
+
+  .report-demo-label,
+  .report-table thead th,
+  .report-list__row span {
+    color: var(--muted);
+  }
+
+  .management-trip,
+  .weekday-option {
+    background: var(--card-strong);
+  }
+
+  .management-booking-customer {
+    background: #333338;
+  }
+
+  .management-error {
+    color: var(--danger);
+  }
+
+  .report-insight {
+    border-color: #5d4c35;
+    background: #383126;
+  }
+
+  .report-insight p,
+  .report-insight small {
+    color: #e0d6c6;
+  }
+
+  .dashboard-breakdown__track {
+    background: #3a3a40;
+  }
+}
+
+@media (prefers-color-scheme: dark) and (max-width: 640px) {
+  .management-shortcuts .management-shortcut:hover .management-shortcut__icon,
+  .management-shortcuts .management-shortcut:focus-visible .management-shortcut__icon,
+  .management-shortcuts .management-shortcut:active .management-shortcut__icon {
+    color: #b8d9ff;
+    background: #24384b;
   }
 }

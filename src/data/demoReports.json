@@ -157,5 +157,50 @@
       { "date": "2026-10-20", "grossRevenue": 5000, "operatingExpenses": 2250, "completedTrips": 22, "reservations": 23, "occupancyRate": 70 },
       { "date": "2026-10-23", "grossRevenue": 5400, "operatingExpenses": 2550, "completedTrips": 25, "reservations": 26, "occupancyRate": 72 }
     ]
+  },
+  "renanzinho": {
+    "period": "Setembro de 2026",
+    "summary": {
+      "grossRevenue": 16,
+      "operatingExpenses": 5,
+      "netProfit": 11,
+      "completedTrips": 6,
+      "reservations": 16,
+      "averageTicket": 1,
+      "occupancyRate": 33
+    },
+    "monthlyTrend": [
+      { "month": "Jun", "grossRevenue": 11, "operatingExpenses": 4, "netProfit": 7, "completedTrips": 4 },
+      { "month": "Jul", "grossRevenue": 12, "operatingExpenses": 4, "netProfit": 8, "completedTrips": 5 },
+      { "month": "Ago", "grossRevenue": 14, "operatingExpenses": 5, "netProfit": 9, "completedTrips": 5 },
+      { "month": "Set", "grossRevenue": 16, "operatingExpenses": 5, "netProfit": 11, "completedTrips": 6 }
+    ],
+    "expenses": [
+      { "category": "Combustível", "amount": 3 },
+      { "category": "Manutenção", "amount": 1 },
+      { "category": "Outros custos operacionais", "amount": 1 }
+    ],
+    "tripTypes": [
+      { "category": "Horários fixos", "reservations": 16, "revenue": 16 }
+    ],
+    "topRoutes": [
+      { "origin": "Guaraqueçaba", "destination": "Paranaguá", "trips": 6, "revenue": 16 }
+    ],
+    "reservationStatus": [
+      { "status": "Concluídas", "count": 16 }
+    ],
+    "insight": "A demonstração considera o horário diário de Guaraqueçaba a Paranaguá cadastrado por R$ 1,00, com ocupação média de 33%.",
+    "currentMonthToDate": {
+      "period": "Outubro de 2026, até o dia 23",
+      "netProfit": 10
+    },
+    "daily": [
+      { "date": "2026-10-01", "grossRevenue": 2, "operatingExpenses": 1, "completedTrips": 1, "reservations": 2, "occupancyRate": 25 },
+      { "date": "2026-10-05", "grossRevenue": 3, "operatingExpenses": 1, "completedTrips": 1, "reservations": 3, "occupancyRate": 38 },
+      { "date": "2026-10-10", "grossRevenue": 2, "operatingExpenses": 1, "completedTrips": 1, "reservations": 2, "occupancyRate": 25 },
+      { "date": "2026-10-15", "grossRevenue": 4, "operatingExpenses": 1, "completedTrips": 1, "reservations": 4, "occupancyRate": 50 },
+      { "date": "2026-10-20", "grossRevenue": 3, "operatingExpenses": 1, "completedTrips": 1, "reservations": 3, "occupancyRate": 38 },
+      { "date": "2026-10-23", "grossRevenue": 2, "operatingExpenses": 1, "completedTrips": 1, "reservations": 2, "occupancyRate": 25 }
+    ]
   }
 }

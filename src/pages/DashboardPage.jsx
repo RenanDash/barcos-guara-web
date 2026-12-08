@@ -35,8 +35,7 @@ function BreakdownChart({ items, maxValue, formatValue }) {
   );
 }
 
-function DashboardPage({ client }) {
-  const report = demoReports[client.slug];
+function DashboardReport({ client, report }) {
   const [startDate, setStartDate] = useState(report.daily[0].date);
   const [endDate, setEndDate] = useState(report.daily.at(-1).date);
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
@@ -365,6 +364,47 @@ function DashboardPage({ client }) {
       </main>
     </div>
   );
+}
+
+function DashboardUnavailable({ client }) {
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="container topbar__inner">
+          <Link className="brand" to="/">
+            <span className="brand__mark">⚓︎</span>
+            <span>Táxi Náutico</span>
+          </Link>
+          <nav className="nav management-nav">
+            <Link to="/gerenciamento">Voltar ao gerenciamento</Link>
+            <Link to={`/${client.slug}`}>Página do cliente</Link>
+          </nav>
+        </div>
+      </header>
+
+      <main className="container reports-page">
+        <section className="report-panel">
+          <div className="section-head">
+            <h1>Dashboard · {client.name}</h1>
+            <p role="status">
+              Ainda não há dados demonstrativos configurados para este cliente.
+              Volte ao gerenciamento para acessar viagens e configurações.
+            </p>
+          </div>
+          <Link className="button button--primary" to="/gerenciamento">
+            Voltar ao gerenciamento
+          </Link>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function DashboardPage({ client }) {
+  const report = demoReports[client.slug];
+  return report
+    ? <DashboardReport client={client} report={report} />
+    : <DashboardUnavailable client={client} />;
 }
 
 export default DashboardPage;

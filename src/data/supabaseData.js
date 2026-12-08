@@ -30,6 +30,14 @@ export async function getClients() {
   return data.map((row) => row.data);
 }
 
+export async function saveManagerPrimaryColor(clientSlug, primaryColor) {
+  const { error } = await getSupabase().rpc('save_manager_primary_color', {
+    p_client_slug: clientSlug,
+    p_primary_color: primaryColor,
+  });
+  throwOnError(error);
+}
+
 export async function getManagerSlug() {
   const supabase = getSupabase();
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();

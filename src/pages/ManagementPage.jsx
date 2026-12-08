@@ -11,8 +11,10 @@ import {
 import {
   hasManagerGoogleIdentity,
   linkManagerGoogleIdentity,
+  saveManagerPrimaryColor,
   signOutManager,
 } from '../data/supabaseData';
+import { DEFAULT_PRIMARY_COLOR, normalizePrimaryColor } from '../data/primaryColor';
 import {
   EXPENSE_CATEGORIES,
   getExpenses,
@@ -55,16 +57,21 @@ function formatBookingDate(date) {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
-function TripForm({ section, boats, onSubmit, onCancel }) {
+function TripForm({ section, boats, trip: initialTrip, onSubmit, onCancel }) {
   const [error, setError] = useState('');
-  const [selectedBoatId, setSelectedBoatId] = useState(boats[0]?.id ?? '');
+  const [selectedBoatId, setSelectedBoatId] = useState(
+    initialTrip?.boatId
+      ?? boats.find((boat) => boat.name === initialTrip?.boatName)?.id
+      ?? boats[0]?.id
+      ?? '',
+  );
   const [trip, setTrip] = useState({
-    date: '',
-    origin: '',
-    destination: '',
-    departure: '07:00',
-    price: '',
-    daysOfWeek: [],
+    date: initialTrip?.date ?? '',
+    origin: initialTrip?.route?.split(' → ')[0] ?? '',
+    destination: initialTrip?.route?.split(' → ').slice(1).join(' → ') ?? '',
+    departure: initialTrip?.departure ?? '07:00',
+    price: initialTrip?.price ?? '',
+    daysOfWeek: initialTrip?.daysOfWeek ?? [],
   });
   const selectedBoat = boats.find((boat) => boat.id === selectedBoatId);
 
@@ -82,8 +89,9 @@ function TripForm({ section, boats, onSubmit, onCancel }) {
 
     setError('');
     onSubmit({
+      ...initialTrip,
       ...trip,
-      id: createId(),
+      id: initialTrip?.id ?? createId(),
       route: `${trip.origin.trim()} → ${trip.destination.trim()}`,
       boatId: selectedBoat.id,
       boatName: selectedBoat.name,
@@ -196,7 +204,7 @@ function TripForm({ section, boats, onSubmit, onCancel }) {
           Cancelar
         </button>
         <button className="button button--primary" type="submit">
-          Adicionar
+          {initialTrip ? 'Salvar alterações' : 'Adicionar'}
         </button>
       </div>
     </form>
@@ -370,7 +378,7 @@ function formatWeekdays(days) {
     .join(', ');
 }
 
-function ManagementPage({ client, onLogout }) {
+function ManagementPage({ client, onLogout, onClientUpdate }) {
   const navigate = useNavigate();
   const dialogRef = useRef(null);
   const [dialog, setDialog] = useState(null);
@@ -387,6 +395,14 @@ function ManagementPage({ client, onLogout }) {
   const [googleState, setGoogleState] = useState({ linked: false, loading: true, error: '' });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [primaryColor, setPrimaryColor] = useState(
+    () => normalizePrimaryColor(client.primaryColor ?? DEFAULT_PRIMARY_COLOR),
+  );
+  const [primaryColorState, setPrimaryColorState] = useState({
+    saving: false,
+    error: '',
+    message: '',
+  });
 
   useEffect(() => {
     let active = true;
@@ -414,7 +430,7 @@ function ManagementPage({ client, onLogout }) {
     return () => {
       active = false;
     };
-  }, [client]);
+  }, [client.slug]);
 
   useEffect(() => {
     let active = true;
@@ -494,6 +510,27 @@ function ManagementPage({ client, onLogout }) {
     navigate('/login', { replace: true });
   };
 
+  const handleSavePrimaryColor = async () => {
+    const normalizedColor = normalizePrimaryColor(primaryColor);
+    setPrimaryColorState({ saving: true, error: '', message: '' });
+    try {
+      await saveManagerPrimaryColor(client.slug, normalizedColor);
+      onClientUpdate({ ...client, primaryColor: normalizedColor });
+      setPrimaryColor(normalizedColor);
+      setPrimaryColorState({
+        saving: false,
+        error: '',
+        message: 'Cor principal salva na página do cliente.',
+      });
+    } catch (saveError) {
+      setPrimaryColorState({
+        saving: false,
+        error: `Não foi possível salvar a cor principal: ${saveError.message}`,
+        message: '',
+      });
+    }
+  };
+
   const connectMercadoPago = async () => {
     setError('');
     try {
@@ -519,6 +556,21 @@ function ManagementPage({ client, onLogout }) {
       config: {
         ...current.config,
         [section]: [...current.config[section], trip],
+      },
+    }));
+    setMessage('Cadastro atualizado. Salve para aplicar os horários.');
+    setError('');
+    setDialog({ mode: 'registration' });
+  };
+
+  const updateTrip = (section, trip) => {
+    setState((current) => ({
+      ...current,
+      config: {
+        ...current.config,
+        [section]: current.config[section].map((item) => (
+          item.id === trip.id ? trip : item
+        )),
       },
     }));
     setMessage('Cadastro atualizado. Salve para aplicar os horários.');
@@ -668,6 +720,9 @@ function ManagementPage({ client, onLogout }) {
 
   const dialogSection = dialog?.section ? SECTIONS[dialog.section] : null;
   const dialogTrips = dialog?.section ? state.config[dialog.section] : [];
+  const editingTrip = dialog?.mode === 'edit'
+    ? dialogTrips.find((trip) => trip.id === dialog.tripId)
+    : null;
   const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const now = new Date();
   const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -716,14 +771,18 @@ function ManagementPage({ client, onLogout }) {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="container topbar__inner">
+        <div className="container topbar__inner management-topbar__inner">
           <Link className="brand" to="/">
             <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
           </Link>
           <nav className="nav management-nav">
-            <Link to="/gerenciamento/dashboard">Dashboard</Link>
-            <Link to={`/${client.slug}`}>Ver página do cliente</Link>
+            <Link className="management-nav__dashboard" to="/gerenciamento/dashboard">
+              Dashboard
+            </Link>
+            <Link className="management-nav__client" to={`/${client.slug}`}>
+              Visualizar
+            </Link>
             <button className="button button--secondary" type="button" onClick={handleLogout}>
               Sair
             </button>
@@ -767,14 +826,59 @@ function ManagementPage({ client, onLogout }) {
           </button>
         </section>
 
+        <section className="management-card">
+          <div className="section-head">
+            <h2>Cor principal da página</h2>
+            <p>Escolha a cor dos botões e destaques na página pública do seu cliente.</p>
+          </div>
+          <div className="management-color-setting">
+            <label className="management-color-picker">
+              <span>Escolha uma cor</span>
+              <span className="management-color-picker__control">
+                <input
+                  type="color"
+                  value={primaryColor}
+                  aria-label="Cor principal da página do cliente"
+                  disabled={primaryColorState.saving}
+                  onChange={(event) => setPrimaryColor(event.target.value)}
+                />
+                <output>{primaryColor.toUpperCase()}</output>
+              </span>
+            </label>
+            <button
+              className="button button--primary"
+              type="button"
+              onClick={handleSavePrimaryColor}
+              disabled={primaryColorState.saving}
+            >
+              {primaryColorState.saving ? 'Salvando...' : 'Salvar cor'}
+            </button>
+          </div>
+          {primaryColorState.error && (
+            <p className="management-error" role="alert">{primaryColorState.error}</p>
+          )}
+          {primaryColorState.message && (
+            <p className="management-success" role="status">{primaryColorState.message}</p>
+          )}
+        </section>
+
         <nav className="management-shortcuts" aria-label="Seções do gerenciamento">
           <button
             className="management-shortcut"
             type="button"
             onClick={() => setDialog({ mode: 'registration' })}
           >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="5" y="4" width="14" height="17" rx="2" />
+                <path d="M9 4.5V3h6v1.5M8.5 9h7M8.5 13h7M8.5 17h4" />
+              </svg>
+            </span>
             <span className="management-shortcut__title">Cadastro</span>
             <span>Horários fixos, passeios e datas especiais</span>
+            <span className="management-shortcut__action">
+              Abrir cadastro <span aria-hidden="true">→</span>
+            </span>
           </button>
           <button
             className="management-shortcut"
@@ -782,17 +886,57 @@ function ManagementPage({ client, onLogout }) {
             onClick={() => setDialog({ mode: 'bookings' })}
             disabled={Boolean(bookingState.error)}
           >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="m3 16 2.2 4h13.6l2.2-4-9-5-9 5Z" />
+                <path d="M12 11V4m-3 3 3-3 3 3M5 16h14M8 20l-1 2m9-2 1 2" />
+              </svg>
+            </span>
             <span className="management-shortcut__title">Viagens</span>
             <span>{bookingState.bookings.length} reservas · consultar passageiros</span>
+            <span className="management-shortcut__action">
+              Ver reservas <span aria-hidden="true">→</span>
+            </span>
           </button>
           <button
             className="management-shortcut"
             type="button"
             onClick={() => setDialog({ mode: 'expenses' })}
           >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3Z" />
+                <path d="M9 8h6m-6 4h6m-6 4h3" />
+              </svg>
+            </span>
             <span className="management-shortcut__title">Gastos</span>
             <span>{currency.format(monthExpensesTotal)} neste mês · {expenseState.expenses.length} lançamentos</span>
+            <span className="management-shortcut__action">
+              Ver gastos <span aria-hidden="true">→</span>
+            </span>
           </button>
+          <Link className="management-shortcut" to="/gerenciamento/dashboard">
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M4 19V5m0 14h17" />
+                <path d="m7 15 4-4 3 2 5-6" />
+                <circle cx="7" cy="15" r="1" />
+                <circle cx="11" cy="11" r="1" />
+                <circle cx="14" cy="13" r="1" />
+                <circle cx="19" cy="7" r="1" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Dashboard</span>
+          </Link>
+          <Link className="management-shortcut" to={`/${client.slug}`}>
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Visualizar</span>
+          </Link>
         </nav>
 
         {error && <p className="management-error" role="alert">{error}</p>}
@@ -827,14 +971,17 @@ function ManagementPage({ client, onLogout }) {
                   {dialog.mode === 'boat-add' && 'Cadastrar embarcação'}
                   {dialog.mode === 'expenses' && 'Gastos'}
                   {dialog.mode === 'add' && `Adicionar ${dialogSection.singular}`}
+                  {dialog.mode === 'edit' && `Editar ${dialogSection.singular}`}
                   {dialog.mode === 'list' && dialogSection.title}
                   {dialog.mode === 'expense-add' && 'Adicionar gasto'}
                   {dialog.mode === 'expense-list' && 'Gastos cadastrados'}
                   {dialog.mode === 'bookings' && 'Reservas por viagem'}
                 </h2>
                 <p>
-                  {(dialog.mode === 'add' || dialog.mode === 'expense-add')
-                    ? 'Preencha os dados.'
+                  {(dialog.mode === 'add' || dialog.mode === 'edit' || dialog.mode === 'expense-add')
+                    ? dialog.mode === 'edit'
+                      ? 'Altere os dados e salve o cadastro para aplicar as mudanças.'
+                      : 'Preencha os dados.'
                     : dialog.mode === 'boat-add'
                       ? 'Informe o nome do barco e a capacidade máxima de passageiros.'
                     : dialog.mode === 'bookings'
@@ -901,10 +1048,10 @@ function ManagementPage({ client, onLogout }) {
                           <tbody>
                             {boatState.boats.map((boat) => (
                               <tr key={boat.id}>
-                                <th scope="row">{boat.name}</th>
-                                <td>{boat.capacity} passageiros</td>
-                                <td>{boat.contactPhone || 'Não informado'}</td>
-                                <td>
+                                <th scope="row" data-label="Barco">{boat.name}</th>
+                                <td data-label="Capacidade">{boat.capacity} passageiros</td>
+                                <td data-label="Telefone">{boat.contactPhone || 'Não informado'}</td>
+                                <td data-label="Mercado Pago">
                                   {mercadoPagoState.loading
                                     ? 'Verificando...'
                                     : mercadoPagoState.error
@@ -1064,12 +1211,17 @@ function ManagementPage({ client, onLogout }) {
                   </button>
                 </div>
               </>
-            ) : dialog.mode === 'add' ? (
+            ) : dialog.mode === 'add' || dialog.mode === 'edit' ? (
               <TripForm
                 key={`${dialog.section}-${dialog.mode}`}
                 section={dialog.section}
                 boats={boatState.boats}
-                onSubmit={(trip) => addTrip(dialog.section, trip)}
+                trip={editingTrip}
+                onSubmit={(trip) => (
+                  dialog.mode === 'edit'
+                    ? updateTrip(dialog.section, trip)
+                    : addTrip(dialog.section, trip)
+                )}
                 onCancel={() => setDialog(null)}
               />
             ) : (
@@ -1089,13 +1241,26 @@ function ManagementPage({ client, onLogout }) {
                         {trip.daysOfWeek && (
                           <span>Dias: {formatWeekdays(trip.daysOfWeek)}</span>
                         )}
-                        <button
-                          className="button button--secondary"
-                          type="button"
-                          onClick={() => removeTrip(dialog.section, trip.id)}
-                        >
-                          Remover
-                        </button>
+                        <div className="management-category__actions">
+                          <button
+                            className="button button--secondary"
+                            type="button"
+                            onClick={() => setDialog({
+                              mode: 'edit',
+                              section: dialog.section,
+                              tripId: trip.id,
+                            })}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            className="button button--secondary"
+                            type="button"
+                            onClick={() => removeTrip(dialog.section, trip.id)}
+                          >
+                            Remover
+                          </button>
+                        </div>
                       </article>
                     ))}
                   </div>

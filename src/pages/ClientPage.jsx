@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getPublicScheduleConfig, getTripsForDate } from '../data/scheduleStorage';
+import { getPrimaryColorStyle } from '../data/primaryColor';
+import renanLogo from '../assets/renan-cordeiro-ramos.svg';
 import {
   createMercadoPagoPayment,
   getMercadoPagoPaymentStatus,
@@ -322,7 +324,7 @@ function ClientPage({ client }) {
   };
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" style={getPrimaryColorStyle(client.primaryColor)}>
       <header className="topbar">
         <div className="container topbar__inner">
           <Link className="brand" to="/">
@@ -799,7 +801,29 @@ function ClientPage({ client }) {
         )}
       </dialog>
       <footer className="client-page__footer">
-        developed Renan Cordeiro Ramos
+        <span className="client-page__footer-credit">developed by</span>
+        <a
+          className="client-page__footer-brand"
+          href="https://www.instagram.com/renancramos?avpt=MWEwbWFsaWV2YXBjMw=="
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Instagram de Renan Cordeiro Ramos"
+        >
+          <svg
+            className="client-page__instagram-icon"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <circle cx="12" cy="12" r="4" />
+            <circle className="client-page__instagram-dot" cx="17.5" cy="6.5" r="1" />
+          </svg>
+          <img
+            className="client-page__footer-logo"
+            src={renanLogo}
+            alt=""
+          />
+        </a>
       </footer>
     </div>
   );
