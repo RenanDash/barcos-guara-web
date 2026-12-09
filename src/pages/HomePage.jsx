@@ -88,33 +88,31 @@ function HomePage({ clients, clientsError = '' }) {
                       </svg>
                     </span>
                     <span>
-                      <strong>Mais previsibilidade</strong>
-                      <small>Receba reservas antecipadas e organize as viagens.</small>
+                      <strong>3 meses grátis</strong>
+                      <small>Use a plataforma gratuitamente durante os 3 primeiros meses.</small>
                     </span>
                   </article>
                   <article className="operator-promotion__benefit">
                     <span className="operator-promotion__benefit-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="none">
-                        <path d="M4 19V5m0 14h16M7 15l4-4 3 2 5-6" />
-                        <path d="M15 7h4v4" />
+                        <path d="M3 16h18l-2-6H5l-2 6Zm3-6 2-4h8l2 4M2 19c1.2 1 2.4 1 3.6 0 1.2 1 2.4 1 3.6 0 1.2 1 2.4 1 3.6 0 1.2 1 2.4 1 3.6 0 1.2 1 2.4 1 3.6 0" />
                       </svg>
                     </span>
                     <span>
-                      <strong>Mais oportunidades</strong>
-                      <small>Esteja presente quando novos clientes procuram transporte.</small>
+                      <strong>Especializado em táxi náutico</strong>
+                      <small>Recursos pensados para a rotina e as reservas da sua operação.</small>
                     </span>
                   </article>
                   <article className="operator-promotion__benefit">
                     <span className="operator-promotion__benefit-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="none">
-                        <path d="M4 6h16M4 12h10M4 18h7" />
-                        <circle cx="18" cy="15" r="3" />
-                        <path d="m16.5 15 1 1 2-2" />
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="M3 10h18m-14 5h4" />
                       </svg>
                     </span>
                     <span>
-                      <strong>Menos trabalho manual</strong>
-                      <small>Reduza a dependência de ligações e mensagens.</small>
+                      <strong>Pix e cartão</strong>
+                      <small>Ofereça Pix e cartão de crédito ou débito no checkout.</small>
                     </span>
                   </article>
                 </div>

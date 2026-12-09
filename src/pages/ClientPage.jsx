@@ -40,6 +40,26 @@ function getPriceAmount(price) {
   return Number.isFinite(amount) ? amount : null;
 }
 
+function formatCurrency(value) {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(value);
+}
+
+function isBookingSummary(summary) {
+  return Boolean(
+    summary
+    && typeof summary.date === 'string'
+    && /^\d{4}-\d{2}-\d{2}$/.test(summary.date)
+    && typeof summary.route === 'string'
+    && typeof summary.departure === 'string'
+    && Number.isFinite(Number(summary.passengerCount))
+    && (summary.unitPrice === null || Number.isFinite(Number(summary.unitPrice)))
+    && Number.isFinite(Number(summary.total)),
+  );
+}
+
 function ClientPage({ client }) {
   const location = useLocation();
   const today = new Date();
@@ -128,7 +148,19 @@ function ClientPage({ client }) {
           throw new Error('Invalid stored checkout data.');
         }
         setPaymentState({
-          payment: { ...payment, status: 'pending' },
+          payment: {
+            ...payment,
+            status: 'pending',
+            customerEmail: typeof payment.customerEmail === 'string'
+              ? payment.customerEmail
+              : '',
+            customerName: typeof payment.customerName === 'string'
+              ? payment.customerName
+              : '',
+            bookingSummary: isBookingSummary(payment.bookingSummary)
+              ? payment.bookingSummary
+              : null,
+          },
           error: '',
           copied: false,
         });
@@ -293,6 +325,16 @@ function ClientPage({ client }) {
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
       }, checkoutRequestIdRef.current, selectedPaymentMethod);
+      const customerEmail = formData.email.trim().toLowerCase();
+      const customerName = formData.nome.trim();
+      const bookingSummary = {
+        date: selectedDate,
+        route: selectedTrip.route,
+        departure: selectedTrip.departure,
+        passengerCount: Number(formData.passageiros),
+        unitPrice: tripUnitPrice,
+        total: Number(payment.amount),
+      };
 
       if (payment.checkoutUrl) {
         const checkoutUrl = new URL(payment.checkoutUrl);
@@ -312,12 +354,25 @@ function ClientPage({ client }) {
             amount: payment.amount,
             expiresAt: payment.expiresAt,
             paymentMethod: 'credit_card',
+            customerEmail,
+            customerName,
+            bookingSummary,
           }),
         );
         window.location.assign(checkoutUrl.toString());
         return;
       }
-      setPaymentState({ payment, error: '', copied: false });
+      setPaymentState({
+        payment: {
+          ...payment,
+          paymentMethod: selectedPaymentMethod,
+          customerEmail,
+          customerName,
+          bookingSummary,
+        },
+        error: '',
+        copied: false,
+      });
     } catch (error) {
       setBookingError(`Não foi possível registrar a reserva: ${error.message}`);
     } finally {
@@ -329,6 +384,24 @@ function ClientPage({ client }) {
     event.preventDefault();
     setDialogStep(null);
   };
+  const handleCloseBooking = () => {
+    setDialogStep(null);
+    if (paymentState.payment) return;
+
+    setSelectedTrip(null);
+    setBookingFormStep('details');
+    setBookingError('');
+    setFormData({
+      nome: '',
+      telefone: '',
+      email: '',
+      passageiros: '1',
+      observacao: '',
+    });
+    setSelectedPaymentMethod('pix');
+    checkoutRequestIdRef.current = null;
+  };
+  const paymentConfirmed = ['paid', 'approved'].includes(paymentState.payment?.status);
 
   return (
     <div className="app-shell app-shell--customer" style={getPrimaryColorStyle(client.primaryColor)}>
@@ -383,11 +456,21 @@ function ClientPage({ client }) {
       </main>
 
       <dialog
-        className="booking-dialog booking-dialog--date"
+        className="booking-dialog booking-dialog--date booking-dialog--closable"
         ref={dateDialogRef}
         onCancel={handleDialogCancel}
       >
         <div className="section-head">
+          <button
+            className="booking-dialog__close"
+            type="button"
+            aria-label="Fechar seleção de data"
+            onClick={() => setDialogStep(null)}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
           <h2>Escolha uma data</h2>
           <p>Selecione uma data entre hoje e os próximos 10 dias.</p>
         </div>
@@ -455,9 +538,6 @@ function ClientPage({ client }) {
             </div>
           </div>
           <div className="dialog-actions">
-            <button className="button button--secondary" type="button" onClick={() => setDialogStep(null)}>
-              Cancelar
-            </button>
             <button
               className="button button--primary"
               type="submit"
@@ -545,19 +625,33 @@ function ClientPage({ client }) {
       </dialog>
 
       <dialog
-        className="booking-dialog"
+        className={`booking-dialog booking-dialog--closable${paymentState.payment || bookingFormStep === 'payment' ? ' booking-dialog--payment' : ''}`}
         ref={bookingDialogRef}
         onCancel={handleDialogCancel}
       >
         {(selectedTrip || paymentState.payment) && (
           <>
             <div className="section-head">
+              <button
+                className="booking-dialog__close"
+                type="button"
+                aria-label="Fechar e cancelar agendamento"
+                onClick={handleCloseBooking}
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
               <h2>
                 {paymentState.payment
-                  ? paymentState.payment.paymentMethod === 'credit_card'
-                    ? 'Pagamento com cartão'
-                    : 'Pagamento via Pix'
-                  : 'Solicitar agendamento'}
+                  ? paymentConfirmed
+                    ? 'Pagamento confirmado'
+                    : paymentState.payment.paymentMethod === 'credit_card'
+                      ? 'Pagamento com cartão'
+                      : 'Pagamento via Pix'
+                  : bookingFormStep === 'payment'
+                    ? 'Forma de pagamento'
+                    : 'Solicitar agendamento'}
               </h2>
               {!paymentState.payment && (
                 <p aria-live="polite">
@@ -569,11 +663,79 @@ function ClientPage({ client }) {
             </div>
 
             {paymentState.payment ? (
-              <div className="booking-form">
-                {paymentState.payment.status === 'paid' || paymentState.payment.status === 'approved' ? (
-                  <p className="management-success" role="status">
-                    Pagamento aprovado! Sua reserva está confirmada.
-                  </p>
+              <div className="booking-payment">
+                {paymentConfirmed ? (
+                  <>
+                    <div className="booking-payment__confirmation">
+                      <span className="booking-payment__success-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path d="m5 12 4.5 4.5L19 7" />
+                        </svg>
+                      </span>
+                      <h3>Pagamento aprovado!</h3>
+                      <p>Sua reserva está confirmada.</p>
+                    </div>
+                    {isBookingSummary(paymentState.payment.bookingSummary) && (
+                      <section
+                        className="booking-payment__summary"
+                        aria-labelledby="booking-payment-summary-title"
+                      >
+                        <h3 id="booking-payment-summary-title">Resumo do pedido</h3>
+                        <dl>
+                          <div>
+                            <dt>Data</dt>
+                            <dd>{formatDate(paymentState.payment.bookingSummary.date)}</dd>
+                          </div>
+                          <div>
+                            <dt>Trajeto</dt>
+                            <dd>{paymentState.payment.bookingSummary.route.replace(' → ', ' para ')}</dd>
+                          </div>
+                          <div>
+                            <dt>Horário</dt>
+                            <dd>{paymentState.payment.bookingSummary.departure}</dd>
+                          </div>
+                          <div>
+                            <dt>Passageiros</dt>
+                            <dd>
+                              {paymentState.payment.bookingSummary.passengerCount}{' '}
+                              {paymentState.payment.bookingSummary.passengerCount === 1
+                                ? 'passageiro'
+                                : 'passageiros'}
+                            </dd>
+                          </div>
+                          {paymentState.payment.bookingSummary.unitPrice !== null && (
+                            <div>
+                              <dt>Valor por passageiro</dt>
+                              <dd>{formatCurrency(paymentState.payment.bookingSummary.unitPrice)}</dd>
+                            </div>
+                          )}
+                          <div>
+                            <dt>Pagamento</dt>
+                            <dd>
+                              {paymentState.payment.paymentMethod === 'credit_card'
+                                ? 'Cartão'
+                                : 'Pix'}
+                            </dd>
+                          </div>
+                        </dl>
+                        <div className="booking-payment__summary-total">
+                          <span>Total do pedido</span>
+                          <strong>{formatCurrency(paymentState.payment.amount)}</strong>
+                        </div>
+                      </section>
+                    )}
+                    <Link
+                      className="button button--primary booking-payment__tickets"
+                      to={`/minhas-passagens?client=${encodeURIComponent(client.slug)}`}
+                      state={{
+                        email: paymentState.payment.customerEmail,
+                        name: paymentState.payment.customerName,
+                        firstAccess: true,
+                      }}
+                    >
+                      Ver minhas passagens
+                    </Link>
+                  </>
                 ) : ['failed', 'expired', 'refunded', 'refund_pending'].includes(paymentState.payment.status) ? (
                   <>
                     <p className="management-error" role="alert">
@@ -612,26 +774,30 @@ function ClientPage({ client }) {
                     {paymentState.payment.paymentMethod !== 'credit_card'
                       && paymentState.payment.qrCodeBase64 && (
                         <img
+                          className="booking-payment__qr"
                           src={`data:image/png;base64,${paymentState.payment.qrCodeBase64}`}
                           alt="QR Code Pix do Mercado Pago"
                           width="240"
                           height="240"
                         />
                     )}
-                    <p>Total: {new Intl.NumberFormat('pt-BR', {
-                      style: 'currency',
-                      currency: 'BRL',
-                    }).format(paymentState.payment.amount)}</p>
+                    <p className="booking-payment__total">
+                      <span>Total do pedido</span>
+                      <strong>{formatCurrency(paymentState.payment.amount)}</strong>
+                    </p>
                     {paymentState.payment.paymentMethod !== 'credit_card' && (
                       <>
                         <textarea
+                          className="booking-payment__pix-code"
                           aria-label="Pix Copia e Cola"
                           readOnly
+                          rows={3}
                           value={paymentState.payment.pixCopyPaste ?? ''}
                         />
                         <button
-                          className="button button--secondary"
+                          className="button button--primary booking-payment__copy"
                           type="button"
+                          disabled={!paymentState.payment.pixCopyPaste}
                           onClick={async () => {
                             try {
                               await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
@@ -644,24 +810,19 @@ function ClientPage({ client }) {
                             }
                           }}
                         >
-                          {paymentState.copied ? 'Pix copiado' : 'Copiar código Pix'}
+                          {paymentState.copied ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
                         </button>
                       </>
                     )}
-                    <p role="status">
-                      {paymentState.error || 'Aguardando confirmação do Mercado Pago...'}
-                    </p>
+                    {paymentState.error ? (
+                      <p className="management-error" role="alert">{paymentState.error}</p>
+                    ) : (
+                      <p className="booking-payment__status" role="status">
+                        Aguardando confirmação do Mercado Pago...
+                      </p>
+                    )}
                   </>
                 )}
-                <div className="dialog-actions">
-                  <button
-                    className="button button--secondary"
-                    type="button"
-                    onClick={() => setDialogStep(null)}
-                  >
-                    Fechar
-                  </button>
-                </div>
               </div>
             ) : (
               <>
@@ -776,21 +937,7 @@ function ClientPage({ client }) {
                 </>
               ) : (
                 <fieldset className="payment-method-options">
-                  <legend>Forma de pagamento</legend>
-                  <label className="payment-method-option">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="pix"
-                      checked={selectedPaymentMethod === 'pix'}
-                      onChange={() => setSelectedPaymentMethod('pix')}
-                    />
-                    <svg className="payment-method-option__icon payment-method-option__icon--pix" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M10.6 3.4a2 2 0 0 1 2.8 0L16 6l-4 4-4-4 2.6-2.6ZM20.6 10.6a2 2 0 0 1 0 2.8L18 16l-4-4 4-4 2.6 2.6ZM13.4 20.6a2 2 0 0 1-2.8 0L8 18l4-4 4 4-2.6 2.6ZM3.4 13.4a2 2 0 0 1 0-2.8L6 8l4 4-4 4-2.6-2.6Z" />
-                    </svg>
-                    <span><strong>Pix</strong><small>Pagamento instantâneo</small></span>
-                  </label>
-                  <label className="payment-method-option">
+                  <label className={`payment-method-option payment-method-option--card${selectedPaymentMethod === 'credit_card' ? ' payment-method-option--selected' : ''}`}>
                     <input
                       type="radio"
                       name="paymentMethod"
@@ -798,45 +945,60 @@ function ClientPage({ client }) {
                       checked={selectedPaymentMethod === 'credit_card'}
                       onChange={() => setSelectedPaymentMethod('credit_card')}
                     />
-                    <svg className="payment-method-option__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <rect x="3" y="5" width="18" height="14" rx="2" />
-                      <path d="M3 10h18M7 15h3" />
-                    </svg>
-                    <span><strong>Cartão de crédito ou débito</strong><small>Checkout seguro do Mercado Pago</small></span>
+                    <span className="payment-method-option__icon-wrap" aria-hidden="true">
+                      <svg className="payment-method-option__icon" viewBox="0 0 24 24" fill="none">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <path d="M3 10h18M7 15h3" />
+                      </svg>
+                    </span>
+                    <span className="payment-method-option__copy">
+                      <strong>Cartão de crédito ou débito</strong>
+                      <small className="payment-method-option__hint">Checkout seguro</small>
+                    </span>
+                    {selectedPaymentMethod === 'credit_card' && (
+                      <span className="payment-method-option__details">
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <rect x="5" y="10" width="14" height="11" rx="2" />
+                          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+                        </svg>
+                        <span>Você informará os dados do cartão no checkout seguro do Mercado Pago.</span>
+                      </span>
+                    )}
+                  </label>
+                  <label className={`payment-method-option payment-method-option--pix${selectedPaymentMethod === 'pix' ? ' payment-method-option--selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="pix"
+                      checked={selectedPaymentMethod === 'pix'}
+                      onChange={() => setSelectedPaymentMethod('pix')}
+                    />
+                    <span className="payment-method-option__icon-wrap" aria-hidden="true">
+                      <svg className="payment-method-option__icon payment-method-option__icon--pix" viewBox="0 0 24 24">
+                        <path d="M10.6 3.4a2 2 0 0 1 2.8 0L16 6l-4 4-4-4 2.6-2.6ZM20.6 10.6a2 2 0 0 1 0 2.8L18 16l-4-4 4-4 2.6 2.6ZM13.4 20.6a2 2 0 0 1-2.8 0L8 18l4-4 4 4-2.6 2.6ZM3.4 13.4a2 2 0 0 1 0-2.8L6 8l4 4-4 4-2.6-2.6Z" />
+                      </svg>
+                    </span>
+                    <span className="payment-method-option__copy">
+                      <strong>Pix</strong>
+                      <small className="payment-method-option__hint">Pagamento instantâneo</small>
+                    </span>
                   </label>
                 </fieldset>
               )}
 
-              <div className="dialog-actions">
+              <div className={`dialog-actions${bookingFormStep === 'payment' ? ' dialog-actions--payment' : ' dialog-actions--booking-details'}`}>
                 {bookingFormStep === 'details' ? (
-                  <>
-                    <button className="button button--secondary" type="button" onClick={() => setDialogStep('trips')}>
-                      Voltar
-                    </button>
-                    <button type="submit" className="button button--primary">
-                      Continuar para pagamento
-                    </button>
-                  </>
+                  <button type="submit" className="button button--primary">
+                    Continuar para pagamento
+                  </button>
                 ) : (
-                  <>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      onClick={() => {
-                        setBookingError('');
-                        setBookingFormStep('details');
-                      }}
-                    >
-                      Voltar
-                    </button>
-                    <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
-                      {isSubmittingBooking
-                        ? 'Preparando pagamento...'
-                        : selectedPaymentMethod === 'credit_card'
-                          ? 'Pagar com cartão'
-                          : 'Gerar Pix'}
-                    </button>
-                  </>
+                  <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
+                    {isSubmittingBooking
+                      ? 'Preparando pagamento...'
+                      : selectedPaymentMethod === 'credit_card'
+                        ? 'Pagar com cartão'
+                        : 'Gerar Pix'}
+                  </button>
                 )}
               </div>
             </form>

@@ -107,7 +107,8 @@ function LoginPage({ clients, managerSlug, onLogin }) {
             <label>
               Usuário
               <input
-                autoComplete="username"
+                name="managerUsername"
+                autoComplete="section-management username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 required
@@ -118,7 +119,8 @@ function LoginPage({ clients, managerSlug, onLogin }) {
               Senha
               <input
                 type="password"
-                autoComplete="current-password"
+                name="managerPassword"
+                autoComplete="section-management current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required

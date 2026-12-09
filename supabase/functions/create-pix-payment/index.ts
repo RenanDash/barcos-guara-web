@@ -6,6 +6,28 @@ import { createAdminClient } from "../_shared/supabase.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function getPreferenceErrorDetails(value: unknown) {
+  if (typeof value !== "object" || value === null) return {};
+  const body = value as Record<string, unknown>;
+  const causes = Array.isArray(body.cause)
+    ? body.cause.slice(0, 5).flatMap((cause) => {
+      if (typeof cause !== "object" || cause === null) return [];
+      const details = cause as Record<string, unknown>;
+      return [{
+        code: typeof details.code === "string" || typeof details.code === "number"
+          ? details.code
+          : undefined,
+        description: typeof details.description === "string" ? details.description : undefined,
+      }];
+    })
+    : [];
+  return {
+    error: typeof body.error === "string" ? body.error : undefined,
+    message: typeof body.message === "string" ? body.message : undefined,
+    causes,
+  };
+}
+
 function paymentResponse(
   booking: {
     id: string;
@@ -95,6 +117,17 @@ Deno.serve(async (request) => {
         }
         preference = await preferenceResponse.json();
       } else {
+        const { data: clientRecord, error: clientError } = await admin
+          .from("clients")
+          .select("data")
+          .eq("slug", clientSlug)
+          .single();
+        if (clientError) throw new Error("Could not load the company name for checkout.");
+        const companyName = clientRecord.data?.name;
+        if (typeof companyName !== "string" || !companyName.trim()) {
+          throw new Error("Company name is not configured for checkout.");
+        }
+
         const appBaseUrl = requiredEnv("APP_BASE_URL").replace(/\/+$/, "");
         const returnUrl = `${appBaseUrl}/${encodeURIComponent(clientSlug)}?payment_return=1`;
         const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
@@ -107,7 +140,7 @@ Deno.serve(async (request) => {
           body: JSON.stringify({
             items: [{
               id: bookingId,
-              title: `Passagem náutica - ${hold.route}`,
+              title: `Passagem náutica - ${companyName.trim()}`,
               quantity: 1,
               unit_price: Number(hold.amount),
               currency_id: "BRL",
@@ -127,20 +160,16 @@ Deno.serve(async (request) => {
             expires: true,
             expiration_date_from: new Date().toISOString(),
             expiration_date_to: hold.expiresAt,
-            payment_methods: {
-              excluded_payment_types: [
-                { id: "prepaid_card" },
-                { id: "ticket" },
-                { id: "bank_transfer" },
-                { id: "atm" },
-                { id: "account_money" },
-              ],
-              installments: 12,
-            },
           }),
         });
 
         if (!preferenceResponse.ok) {
+          const providerError = await preferenceResponse.json().catch(() => null);
+          console.error("Mercado Pago card preference request rejected.", {
+            status: preferenceResponse.status,
+            requestId: preferenceResponse.headers.get("x-request-id"),
+            ...getPreferenceErrorDetails(providerError),
+          });
           return jsonResponse({ error: "O Mercado Pago não conseguiu iniciar o pagamento com cartão. Confira os dados e tente novamente." }, 502);
         }
         preference = await preferenceResponse.json();
