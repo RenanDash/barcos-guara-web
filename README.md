@@ -119,8 +119,9 @@ mas isso não é uma passkey do site.
 
 ## Pagamentos via Pix e cartão com Mercado Pago
 
-O cliente pode pagar por Pix ou cartão de crédito no Checkout Pro hospedado pelo
-Mercado Pago. O site não recebe nem armazena dados do cartão. O total é
+O cliente pode pagar por Pix ou cartão (crédito ou débito) no Checkout Pro
+hospedado pelo Mercado Pago, conforme os meios habilitados para a conta. O site
+não recebe nem armazena dados do cartão. O total é
 calculado no banco pelo preço por passageiro, e a reserva só é confirmada após
 a aprovação verificada pelo Mercado Pago. O código não processa pagamentos até
 que as migrações e funções abaixo sejam implantadas e as contas conectadas.
@@ -142,10 +143,11 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
    `supabase secrets set`) os valores `MP_CLIENT_ID`, `MP_CLIENT_SECRET`,
    `MP_REDIRECT_URI` (a URL OAuth acima), `MP_WEBHOOK_SECRET` e `APP_BASE_URL`
    (a origem pública exata do site, sem caminho, por exemplo
-   `https://exemplo.com`). Esse valor também é usado para permitir chamadas
-   CORS do navegador; configure a origem correspondente em cada ambiente,
-   inclusive no desenvolvimento local. As funções também usam as variáveis
-   padrão `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
+   `https://exemplo.com`), usado nos redirecionamentos de OAuth e checkout. As
+   funções aceitam chamadas CORS de qualquer origem; os endpoints validam os
+   dados e tokens recebidos e não dependem de cookies do navegador. As funções
+   também usam as variáveis padrão `SUPABASE_URL` e
+   `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
    Não coloque credenciais privadas em variáveis `VITE_` nem as envie pelo chat.
 4. Implante as funções `mercadopago-oauth-start`,
    `mercadopago-oauth-callback`, `mercadopago-account-status`,
@@ -165,12 +167,14 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
   migração `20261104000000_mercadopago_pix.sql` ao mesmo projeto Supabase usado
   por `VITE_SUPABASE_URL`. Sem a CLI, execute o arquivo inteiro no SQL Editor,
   depois das migrações anteriores.
-- Se a conta não puder ser verificada ou a conexão OAuth falhar com
-  `Failed to send a request to the Edge Function`, confirme que as funções
-  `mercadopago-account-status` e `mercadopago-oauth-start` estão implantadas,
-  que `APP_BASE_URL` corresponde exatamente à origem que abriu o site e que as
-  funções usam a configuração `verify_jwt = false` deste repositório. Verifique
-  também os logs das Edge Functions no painel Supabase; erros de secrets ou de
+- Se a conta não puder ser verificada ou a reserva falhar com
+  `Não foi possível acessar a função`, confirme que a função correspondente
+  (`mercadopago-account-status`, `mercadopago-oauth-start` ou
+  `create-pix-payment`) está implantada no mesmo projeto informado por
+  `VITE_SUPABASE_URL`, com a configuração CORS deste repositório e
+  `verify_jwt = false`. `APP_BASE_URL` deve apontar para o site público para
+  que os redirecionamentos de OAuth e checkout funcionem. Verifique também os
+  logs das Edge Functions no painel Supabase; erros de secrets ou de
   autenticação aparecem ali.
 
 ## Dados de demonstração

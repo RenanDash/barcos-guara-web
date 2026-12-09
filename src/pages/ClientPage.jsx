@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getPublicScheduleConfig, getTripsForDate } from '../data/scheduleStorage';
 import { getPrimaryColorStyle } from '../data/primaryColor';
-import renanLogo from '../assets/renan-cordeiro-ramos.svg';
+import BrandFooter from '../components/BrandFooter';
+import CustomerBottomNav from '../components/CustomerBottomNav';
 import {
   createMercadoPagoPayment,
   getMercadoPagoPaymentStatus,
@@ -54,6 +55,7 @@ function ClientPage({ client }) {
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
   const [selectedTrip, setSelectedTrip] = useState(null);
+  const [bookingFormStep, setBookingFormStep] = useState('details');
   const [selectedRouteKey, setSelectedRouteKey] = useState(null);
   const [showBookingDetails, setShowBookingDetails] = useState(false);
   const [bookingError, setBookingError] = useState('');
@@ -269,6 +271,11 @@ function ClientPage({ client }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setBookingError('');
+    if (bookingFormStep === 'details') {
+      setBookingFormStep('payment');
+      return;
+    }
+
     setIsSubmittingBooking(true);
 
     try {
@@ -324,12 +331,13 @@ function ClientPage({ client }) {
   };
 
   return (
-    <div className="app-shell" style={getPrimaryColorStyle(client.primaryColor)}>
+    <div className="app-shell app-shell--customer" style={getPrimaryColorStyle(client.primaryColor)}>
       <header className="topbar">
         <div className="container topbar__inner">
-          <Link className="brand" to="/">
+          <Link className="brand" to={`/${client.slug}`}>
             <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
+            <span className="brand__client-name">{client.name}</span>
           </Link>
           <nav className="nav">
             <Link to="/minhas-passagens">Minhas passagens</Link>
@@ -492,6 +500,7 @@ function ClientPage({ client }) {
                   type="button"
                   onClick={() => {
                     setSelectedTrip(trip);
+                    setBookingFormStep('details');
                     setFormData((prev) => ({ ...prev, passageiros: '1' }));
                     setShowBookingDetails(false);
                     setBookingError('');
@@ -550,6 +559,13 @@ function ClientPage({ client }) {
                     : 'Pagamento via Pix'
                   : 'Solicitar agendamento'}
               </h2>
+              {!paymentState.payment && (
+                <p aria-live="polite">
+                  {bookingFormStep === 'details'
+                    ? 'Etapa 1 de 2 · Dados do passageiro'
+                    : 'Etapa 2 de 2 · Forma de pagamento'}
+                </p>
+              )}
             </div>
 
             {paymentState.payment ? (
@@ -676,123 +692,152 @@ function ClientPage({ client }) {
 
             <form className="booking-form" onSubmit={handleSubmit}>
               {bookingError && <p className="management-error" role="alert">{bookingError}</p>}
-              <div className="form-row">
-                <label>
-                  Nome
-                  <input
-                    type="text"
-                    name="nome"
-                    value={formData.nome}
-                    onChange={handleChange}
-                    placeholder="Seu nome"
-                    required
-                  />
-                </label>
+              {bookingFormStep === 'details' ? (
+                <>
+                  <label>
+                    Nome
+                    <input
+                      type="text"
+                      name="nome"
+                      value={formData.nome}
+                      onChange={handleChange}
+                      placeholder="Seu nome"
+                      required
+                    />
+                  </label>
 
-                <label>
-                  Telefone
-                  <input
-                    type="tel"
-                    name="telefone"
-                    value={formData.telefone}
-                    onChange={handleChange}
-                    placeholder="(00) 00000-0000"
-                    required
-                  />
-                </label>
-              </div>
+                  <label>
+                    Telefone
+                    <input
+                      type="tel"
+                      name="telefone"
+                      value={formData.telefone}
+                      onChange={handleChange}
+                      placeholder="(00) 00000-0000"
+                      required
+                    />
+                  </label>
 
-              <label>
-                E-mail
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="voce@exemplo.com"
-                  required
-                />
-              </label>
+                  <label>
+                    E-mail
+                    <input
+                      type="email"
+                      name="email"
+                      autoComplete="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      placeholder="voce@exemplo.com"
+                      required
+                    />
+                  </label>
 
-              <div className="passenger-field">
-                <span className="passenger-field__label" id="passenger-count-label">Passageiros</span>
-                <div className="passenger-control" aria-labelledby="passenger-count-label">
-                  <button
-                    className="passenger-control__button"
-                    type="button"
-                    aria-label="Diminuir passageiros"
-                    disabled={Number(formData.passageiros) <= 1}
-                    onClick={() => setFormData((prev) => ({
-                      ...prev,
-                      passageiros: String(Math.max(1, Number(prev.passageiros) - 1)),
-                    }))}
-                  >
-                    -
-                  </button>
-                  <output className="passenger-control__value" aria-live="polite">
-                    {formData.passageiros}
-                  </output>
-                  <button
-                    className="passenger-control__button"
-                    type="button"
-                    aria-label="Aumentar passageiros"
-                    disabled={Number(formData.passageiros) >= maxPassengers}
-                    onClick={() => setFormData((prev) => ({
-                      ...prev,
-                      passageiros: String(Math.min(maxPassengers, Number(prev.passageiros) + 1)),
-                    }))}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
+                  <div className="passenger-field">
+                    <span className="passenger-field__label" id="passenger-count-label">Passageiros</span>
+                    <div className="passenger-control" aria-labelledby="passenger-count-label">
+                      <button
+                        className="passenger-control__button"
+                        type="button"
+                        aria-label="Diminuir passageiros"
+                        disabled={Number(formData.passageiros) <= 1}
+                        onClick={() => setFormData((prev) => ({
+                          ...prev,
+                          passageiros: String(Math.max(1, Number(prev.passageiros) - 1)),
+                        }))}
+                      >
+                        -
+                      </button>
+                      <output className="passenger-control__value" aria-live="polite">
+                        {formData.passageiros}
+                      </output>
+                      <button
+                        className="passenger-control__button"
+                        type="button"
+                        aria-label="Aumentar passageiros"
+                        disabled={Number(formData.passageiros) >= maxPassengers}
+                        onClick={() => setFormData((prev) => ({
+                          ...prev,
+                          passageiros: String(Math.min(maxPassengers, Number(prev.passageiros) + 1)),
+                        }))}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
 
-              <fieldset className="payment-method-options">
-                <legend>Forma de pagamento</legend>
-                <label className="payment-method-option">
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="pix"
-                    checked={selectedPaymentMethod === 'pix'}
-                    onChange={() => setSelectedPaymentMethod('pix')}
-                  />
-                  <span><strong>Pix</strong><small>Pagamento instantâneo</small></span>
-                </label>
-                <label className="payment-method-option">
-                  <input
-                    type="radio"
-                    name="paymentMethod"
-                    value="credit_card"
-                    checked={selectedPaymentMethod === 'credit_card'}
-                    onChange={() => setSelectedPaymentMethod('credit_card')}
-                  />
-                  <span><strong>Cartão de crédito</strong><small>Checkout seguro do Mercado Pago</small></span>
-                </label>
-              </fieldset>
-
-              <label>
-                Observação
-                <textarea
-                  name="observacao"
-                  value={formData.observacao}
-                  onChange={handleChange}
-                  placeholder="Alguma informação adicional?"
-                />
-              </label>
+                  <label>
+                    Observação
+                    <textarea
+                      name="observacao"
+                      value={formData.observacao}
+                      onChange={handleChange}
+                      placeholder="Alguma informação adicional?"
+                    />
+                  </label>
+                </>
+              ) : (
+                <fieldset className="payment-method-options">
+                  <legend>Forma de pagamento</legend>
+                  <label className="payment-method-option">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="pix"
+                      checked={selectedPaymentMethod === 'pix'}
+                      onChange={() => setSelectedPaymentMethod('pix')}
+                    />
+                    <svg className="payment-method-option__icon payment-method-option__icon--pix" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M10.6 3.4a2 2 0 0 1 2.8 0L16 6l-4 4-4-4 2.6-2.6ZM20.6 10.6a2 2 0 0 1 0 2.8L18 16l-4-4 4-4 2.6 2.6ZM13.4 20.6a2 2 0 0 1-2.8 0L8 18l4-4 4 4-2.6 2.6ZM3.4 13.4a2 2 0 0 1 0-2.8L6 8l4 4-4 4-2.6-2.6Z" />
+                    </svg>
+                    <span><strong>Pix</strong><small>Pagamento instantâneo</small></span>
+                  </label>
+                  <label className="payment-method-option">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="credit_card"
+                      checked={selectedPaymentMethod === 'credit_card'}
+                      onChange={() => setSelectedPaymentMethod('credit_card')}
+                    />
+                    <svg className="payment-method-option__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <path d="M3 10h18M7 15h3" />
+                    </svg>
+                    <span><strong>Cartão de crédito ou débito</strong><small>Checkout seguro do Mercado Pago</small></span>
+                  </label>
+                </fieldset>
+              )}
 
               <div className="dialog-actions">
-                <button className="button button--secondary" type="button" onClick={() => setDialogStep('trips')}>
-                  Voltar
-                </button>
-                <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
-                  {isSubmittingBooking
-                    ? 'Preparando pagamento...'
-                    : selectedPaymentMethod === 'credit_card'
-                      ? 'Pagar com cartão'
-                      : 'Gerar Pix'}
-                </button>
+                {bookingFormStep === 'details' ? (
+                  <>
+                    <button className="button button--secondary" type="button" onClick={() => setDialogStep('trips')}>
+                      Voltar
+                    </button>
+                    <button type="submit" className="button button--primary">
+                      Continuar para pagamento
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      onClick={() => {
+                        setBookingError('');
+                        setBookingFormStep('details');
+                      }}
+                    >
+                      Voltar
+                    </button>
+                    <button type="submit" className="button button--primary" disabled={isSubmittingBooking}>
+                      {isSubmittingBooking
+                        ? 'Preparando pagamento...'
+                        : selectedPaymentMethod === 'credit_card'
+                          ? 'Pagar com cartão'
+                          : 'Gerar Pix'}
+                    </button>
+                  </>
+                )}
               </div>
             </form>
               </>
@@ -800,31 +845,8 @@ function ClientPage({ client }) {
           </>
         )}
       </dialog>
-      <footer className="client-page__footer">
-        <span className="client-page__footer-credit">developed by</span>
-        <a
-          className="client-page__footer-brand"
-          href="https://www.instagram.com/renancramos?avpt=MWEwbWFsaWV2YXBjMw=="
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Instagram de Renan Cordeiro Ramos"
-        >
-          <svg
-            className="client-page__instagram-icon"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <rect x="3" y="3" width="18" height="18" rx="5" />
-            <circle cx="12" cy="12" r="4" />
-            <circle className="client-page__instagram-dot" cx="17.5" cy="6.5" r="1" />
-          </svg>
-          <img
-            className="client-page__footer-logo"
-            src={renanLogo}
-            alt=""
-          />
-        </a>
-      </footer>
+      <BrandFooter above="customer" />
+      <CustomerBottomNav clientSlug={client.slug} />
     </div>
   );
 }

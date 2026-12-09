@@ -33,7 +33,8 @@ Deno.serve(async (request) => {
         String(payment.id) !== paymentId
         || String(payment.collector_id) !== mpUserId
         || !payment.external_reference
-        || payment.payment_type_id !== "credit_card"
+        || !payment.payment_type_id
+        || !["credit_card", "debit_card"].includes(payment.payment_type_id)
       ) {
         return jsonResponse({ error: "Mercado Pago payment data does not match the card checkout." }, 400);
       }

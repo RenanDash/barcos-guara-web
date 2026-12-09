@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 
 let client;
+let customerClient;
 
-export function getSupabase() {
+function getSupabaseCredentials() {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -10,11 +11,27 @@ export function getSupabase() {
     throw new Error('Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env.');
   }
 
+  return { url, anonKey };
+}
+
+export function getSupabase() {
+  const { url, anonKey } = getSupabaseCredentials();
   if (!client) {
     client = createClient(url, anonKey);
   }
 
   return client;
+}
+
+export function getCustomerSupabase() {
+  const { url, anonKey } = getSupabaseCredentials();
+  if (!customerClient) {
+    customerClient = createClient(url, anonKey, {
+      auth: { storageKey: `customer-auth-${new URL(url).hostname}` },
+    });
+  }
+
+  return customerClient;
 }
 
 export function formatSupabaseError(error) {

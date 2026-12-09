@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
-import { getSupabase } from '../data/supabase';
+import { Link, useLocation } from 'react-router-dom';
+import BrandFooter from '../components/BrandFooter';
+import { getCustomerSupabase } from '../data/supabase';
 import {
   getVerifiedCustomerBookings,
   requestPasswordReset,
@@ -26,7 +27,10 @@ function formatTravelDate(date) {
     .format(new Date(`${date}T12:00:00Z`));
 }
 
-function CustomerPortalPage({ managerSlug }) {
+function CustomerPortalPage() {
+  const location = useLocation();
+  const clientSlug = new URLSearchParams(location.search).get('client');
+  const clientHomePath = clientSlug ? `/${encodeURIComponent(clientSlug)}` : '/';
   const [user, setUser] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -52,7 +56,7 @@ function CustomerPortalPage({ managerSlug }) {
     const initialize = async () => {
       try {
         const { data: { session }, error: sessionError } = await (
-          getSupabase().auth.getSession()
+          getCustomerSupabase().auth.getSession()
         );
         if (sessionError) throw sessionError;
         if (session && !isPasswordRecovery) {
@@ -67,7 +71,7 @@ function CustomerPortalPage({ managerSlug }) {
     };
 
     initialize();
-    const { data: { subscription } } = getSupabase().auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = getCustomerSupabase().auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecovery(true);
@@ -100,19 +104,22 @@ function CustomerPortalPage({ managerSlug }) {
       if (isPasswordRecovery) {
         const updatedUser = await updateCustomerPassword(password);
         setIsPasswordRecovery(false);
-        window.history.replaceState({}, '', '/minhas-passagens');
+        const clientQuery = clientSlug
+          ? `?client=${encodeURIComponent(clientSlug)}`
+          : '';
+        window.history.replaceState({}, '', `/minhas-passagens${clientQuery}`);
         setMessage('Senha atualizada. Você já pode consultar suas passagens.');
         await loadBookings();
         setUser(updatedUser);
         return;
       }
       if (isResetRequest) {
-        await requestPasswordReset(email);
+        await requestPasswordReset(email, clientSlug);
         setMessage('Se houver uma conta com esse e-mail, enviaremos as instruções de recuperação.');
         return;
       }
       if (isSignUp) {
-        const result = await signUpCustomer(email, password, name);
+        const result = await signUpCustomer(email, password, name, clientSlug);
         if (!result.session) {
           setMessage('Conta criada. Confirme o e-mail pelo link enviado para acessar as passagens.');
         } else {
@@ -143,17 +150,14 @@ function CustomerPortalPage({ managerSlug }) {
     }
   };
 
-  if (managerSlug) return <Navigate to="/gerenciamento" replace />;
-
   return (
     <div className="app-shell">
       <header className="topbar">
         <div className="container topbar__inner">
-          <Link className="brand" to="/">
+          <Link className="brand" to={clientHomePath}>
             <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
           </Link>
-          <nav className="nav"><Link to="/">Início</Link></nav>
         </div>
       </header>
 
@@ -281,17 +285,23 @@ function CustomerPortalPage({ managerSlug }) {
               {!isResetRequest && (
                 <>
                   <button
-                    className="button button--secondary"
+                    className="customer-google-button"
                     type="button"
                     onClick={async () => {
                       setError('');
                       try {
-                        await signInCustomerWithGoogle();
+                        await signInCustomerWithGoogle(clientSlug);
                       } catch (googleError) {
                         setError(googleError.message);
                       }
                     }}
                   >
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                      <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.7-4.3 6.1l6.9 5.3c4-3.7 6-9.1 6-15.1Z" />
+                      <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.9-5.3c-1.9 1.3-4.1 2-6.6 2-5.1 0-9.4-3.4-10.9-8.1l-7 5.4C9.5 39.5 16.2 44 24 44Z" />
+                      <path fill="#FBBC05" d="M13.1 27.7c-.8-2.4-.8-5 0-7.4l-7-5.4c-3 5.7-3 12.5 0 18.2l7-5.4Z" />
+                      <path fill="#EA4335" d="M24 9.2c3 0 5.8 1 7.9 3.1l5.9-5.9C34.1 3.1 29.5 1 24 1 16.2 1 9.5 5.5 6.1 12.3l7 5.4c1.5-4.7 5.8-8.5 10.9-8.5Z" />
+                    </svg>
                     Continuar com Google
                   </button>
                   {!isSignUp && (
@@ -324,6 +334,7 @@ function CustomerPortalPage({ managerSlug }) {
           )}
         </section>
       </main>
+      <BrandFooter />
     </div>
   );
 }

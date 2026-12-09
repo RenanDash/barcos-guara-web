@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import BrandFooter from '../components/BrandFooter';
 import {
   EXPENSE_CATEGORIES,
   getExpenses,
@@ -362,6 +363,7 @@ function DashboardReport({ client, report }) {
           </small>
         </aside>
       </main>
+      <BrandFooter />
     </div>
   );
 }
@@ -396,6 +398,7 @@ function DashboardUnavailable({ client }) {
           </Link>
         </section>
       </main>
+      <BrandFooter />
     </div>
   );
 }

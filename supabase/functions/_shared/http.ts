@@ -1,9 +1,7 @@
-const appBaseUrl = Deno.env.get("APP_BASE_URL") || "https://teste2.d2yvfdx5qxxyov.amplifyapp.com";
-
 export const corsHeaders = {
-  "Access-Control-Allow-Origin": appBaseUrl ? new URL(appBaseUrl).origin : "null",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
 };
 
 export function jsonResponse(body: unknown, status = 200): Response {

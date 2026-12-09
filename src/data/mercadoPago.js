@@ -6,6 +6,13 @@ function throwInvokeError(error) {
 }
 
 async function getFunctionErrorMessage(error, functionName) {
+  if (
+    error?.name === 'FunctionsFetchError'
+    || error?.message?.toLowerCase().includes('failed to send a request to the edge function')
+  ) {
+    return `Não foi possível acessar a função ${functionName}. Confirme se ela está implantada no mesmo projeto Supabase configurado no site e se a implantação inclui as configurações CORS atuais.`;
+  }
+
   const response = error.context instanceof Response
     ? await error.context.clone().json().catch(() => null)
     : null;

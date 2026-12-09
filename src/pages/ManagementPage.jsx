@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import BrandFooter from '../components/BrandFooter';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import { getScheduleConfig, saveScheduleConfig } from '../data/scheduleStorage';
 import { getBookings } from '../data/bookingStorage';
@@ -714,6 +715,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
               : <p className="management-error" role="alert">{state.error}</p>}
           </section>
         </main>
+        <BrandFooter />
       </div>
     );
   }
@@ -1275,6 +1277,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           </>
         )}
       </dialog>
+      <BrandFooter above="management" />
     </div>
   );
 }

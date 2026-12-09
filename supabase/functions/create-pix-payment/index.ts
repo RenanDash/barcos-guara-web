@@ -129,7 +129,6 @@ Deno.serve(async (request) => {
             expiration_date_to: hold.expiresAt,
             payment_methods: {
               excluded_payment_types: [
-                { id: "debit_card" },
                 { id: "prepaid_card" },
                 { id: "ticket" },
                 { id: "bank_transfer" },

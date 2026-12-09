@@ -78,7 +78,9 @@ export async function reconcilePayment(
   const payment = await fetchMercadoPagoPayment(accessToken, paymentId);
   const expectedPaymentMethod = booking.payment_method === "pix"
     ? payment.payment_method_id === "pix" && payment.payment_type_id === "bank_transfer"
-    : booking.payment_method === "credit_card" && payment.payment_type_id === "credit_card";
+    : booking.payment_method === "credit_card"
+      && payment.payment_type_id !== undefined
+      && ["credit_card", "debit_card"].includes(payment.payment_type_id);
   if (
     String(payment.id) !== paymentId
     || payment.external_reference !== booking.id

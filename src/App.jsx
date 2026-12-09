@@ -124,7 +124,7 @@ function App() {
           path="/minhas-passagens"
           element={clientsState.loading
             ? <p className="container">Conectando ao banco...</p>
-            : <CustomerPortalPage managerSlug={managerSlug} />}
+            : <CustomerPortalPage />}
         />
         <Route
           path="/gerenciamento"

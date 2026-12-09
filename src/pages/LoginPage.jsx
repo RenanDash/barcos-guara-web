@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
+import BrandFooter from '../components/BrandFooter';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
   getLocalData,
@@ -140,6 +141,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
           </form>
         </section>
       </main>
+      <BrandFooter />
     </div>
   );
 }

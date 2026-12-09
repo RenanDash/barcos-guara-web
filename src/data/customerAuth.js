@@ -1,11 +1,19 @@
-import { getSupabase, formatSupabaseError } from './supabase';
+import { getCustomerSupabase, formatSupabaseError } from './supabase';
 
 function throwOnError(error) {
   if (error) throw new Error(formatSupabaseError(error));
 }
 
+function getCustomerPortalUrl(clientSlug = '', passwordReset = false) {
+  const searchParams = new URLSearchParams();
+  if (clientSlug) searchParams.set('client', clientSlug);
+  if (passwordReset) searchParams.set('password_reset', '1');
+  const query = searchParams.toString();
+  return `${window.location.origin}/minhas-passagens${query ? `?${query}` : ''}`;
+}
+
 export async function signInCustomer(email, password) {
-  const { data, error } = await getSupabase().auth.signInWithPassword({
+  const { data, error } = await getCustomerSupabase().auth.signInWithPassword({
     email: email.trim().toLowerCase(),
     password,
   });
@@ -13,49 +21,57 @@ export async function signInCustomer(email, password) {
   return data.user;
 }
 
-export async function signUpCustomer(email, password, name) {
-  const { data, error } = await getSupabase().auth.signUp({
+export async function signUpCustomer(email, password, name, clientSlug = '') {
+  const { data, error } = await getCustomerSupabase().auth.signUp({
     email: email.trim().toLowerCase(),
     password,
     options: {
       data: { full_name: name.trim() },
-      emailRedirectTo: `${window.location.origin}/minhas-passagens`,
+      emailRedirectTo: getCustomerPortalUrl(clientSlug),
     },
   });
   throwOnError(error);
   return data;
 }
 
-export async function signInCustomerWithGoogle() {
-  const { error } = await getSupabase().auth.signInWithOAuth({
+export async function signInCustomerWithGoogle(clientSlug = '') {
+  const { error } = await getCustomerSupabase().auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${window.location.origin}/minhas-passagens` },
+    options: { redirectTo: getCustomerPortalUrl(clientSlug) },
   });
-  throwOnError(error);
+  if (!error) return;
+
+  const message = formatSupabaseError(error);
+  if (/unsupported provider|provider is not enabled/i.test(message)) {
+    throw new Error(
+      'O login com Google ainda não está habilitado no Supabase. Ative o provedor Google em Authentication → Sign In / Providers e configure as credenciais OAuth.',
+    );
+  }
+  throw new Error(message);
 }
 
-export async function requestPasswordReset(email) {
-  const { error } = await getSupabase().auth.resetPasswordForEmail(
+export async function requestPasswordReset(email, clientSlug = '') {
+  const { error } = await getCustomerSupabase().auth.resetPasswordForEmail(
     email.trim().toLowerCase(),
-    { redirectTo: `${window.location.origin}/minhas-passagens?password_reset=1` },
+    { redirectTo: getCustomerPortalUrl(clientSlug, true) },
   );
   throwOnError(error);
 }
 
 export async function updateCustomerPassword(password) {
-  const { data, error } = await getSupabase().auth.updateUser({ password });
+  const { data, error } = await getCustomerSupabase().auth.updateUser({ password });
   throwOnError(error);
   return data.user;
 }
 
 export async function getVerifiedCustomerBookings() {
-  const { data: { user }, error: userError } = await getSupabase().auth.getUser();
+  const { data: { user }, error: userError } = await getCustomerSupabase().auth.getUser();
   throwOnError(userError);
   if (!user?.email || !user.email_confirmed_at) {
     throw new Error('Confirme seu e-mail para consultar as passagens.');
   }
 
-  const { data, error } = await getSupabase()
+  const { data, error } = await getCustomerSupabase()
     .from('bookings')
     .select('id, client_slug, travel_date, route, departure, passengers, payment_status, payment_amount')
     .eq('customer_email', user.email.toLowerCase())
@@ -66,6 +82,6 @@ export async function getVerifiedCustomerBookings() {
 }
 
 export async function signOutCustomer() {
-  const { error } = await getSupabase().auth.signOut();
+  const { error } = await getCustomerSupabase().auth.signOut();
   throwOnError(error);
 }
