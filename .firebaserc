@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "taxi-nautico-renanzinho"
-  }
+  },
+  "targets": {
+    "taxi-nautico-renanzinho": {
+      "hosting": {
+        "staging": [
+          "taxi-nautico-teste"
+        ],
+        "prod": [
+          "taxi-nautico-renanzinho"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

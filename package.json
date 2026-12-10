@@ -7,6 +7,9 @@
     "dev": "vite --host 0.0.0.0",
     "db:migrate:supabase": "node scripts/migrate-to-supabase.js",
     "build": "vite build",
+    
+    "deploy-test": "npm run build && firebase deploy --only hosting:staging",
+    "deploy-prod": "npm run build && firebase deploy --only hosting:prod",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
