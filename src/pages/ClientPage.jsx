@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { getPublicScheduleConfig, getTripsForDate } from '../data/scheduleStorage';
+import {
+  getPublicScheduleConfig,
+  getPublicTripAvailability,
+  getTripsForDate,
+} from '../data/scheduleStorage';
+import {
+  formatBrazilianPhone,
+  formatCurrencyValue,
+  normalizeEmail,
+  parseCurrencyValue,
+} from '../data/inputMasks';
+import { createCheckoutRequestId } from '../data/checkoutRequestId';
 import { getPrimaryColorStyle } from '../data/primaryColor';
+import { formatSupabaseError, getCustomerSupabase } from '../data/supabase';
+import { signInCustomerWithGoogle } from '../data/customerAuth';
+import { readCustomerProfile, saveCustomerProfile } from '../data/customerProfile';
 import BrandFooter from '../components/BrandFooter';
 import CustomerBottomNav from '../components/CustomerBottomNav';
 import {
@@ -13,11 +27,20 @@ function getPendingPaymentStorageKey(clientSlug) {
   return `pendingMercadoPagoPayment:${clientSlug}`;
 }
 
+function getPendingGoogleBookingStorageKey(clientSlug) {
+  return `pendingGoogleBooking:${clientSlug}`;
+}
+
 function formatDate(date) {
   return new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'full',
     timeZone: 'UTC',
   }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function formatShortDate(date) {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
 }
 
 function toDateInputValue(date) {
@@ -31,20 +54,8 @@ function getRouteKey(route) {
   return route.split(' → ').map((place) => place.trim().toLocaleLowerCase()).sort().join('|');
 }
 
-function getPriceAmount(price) {
-  const amountText = String(price)
-    .replace(/[^\d,.-]/g, '')
-    .replace(/\./g, '')
-    .replace(',', '.');
-  const amount = Number(amountText);
-  return Number.isFinite(amount) ? amount : null;
-}
-
-function formatCurrency(value) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
+function getTripAvailabilityKey(trip) {
+  return `${trip.kind}:${trip.tripId}`;
 }
 
 function isBookingSummary(summary) {
@@ -68,6 +79,11 @@ function ClientPage({ client }) {
   maxDateValue.setDate(maxDateValue.getDate() + 10);
   const maxDate = toDateInputValue(maxDateValue);
   const [scheduleState, setScheduleState] = useState({ config: null, error: '', loading: true });
+  const [tripAvailability, setTripAvailability] = useState({
+    byTrip: {},
+    error: '',
+    loading: false,
+  });
 
   const [dialogStep, setDialogStep] = useState(null);
   const [selectedDate, setSelectedDate] = useState('');
@@ -80,12 +96,20 @@ function ClientPage({ client }) {
   const [showBookingDetails, setShowBookingDetails] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+  const [customerIdentity, setCustomerIdentity] = useState({
+    email: '',
+    checking: true,
+    error: '',
+  });
+  const [storedCustomerProfile] = useState(() => readCustomerProfile());
+  const [customerProfileStorageError, setCustomerProfileStorageError] = useState(
+    storedCustomerProfile.error,
+  );
+  const [isSigningInWithGoogle, setIsSigningInWithGoogle] = useState(false);
   const [paymentState, setPaymentState] = useState({ payment: null, error: '', copied: false });
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('pix');
   const [formData, setFormData] = useState({
-    nome: '',
-    telefone: '',
-    email: '',
+    ...storedCustomerProfile.profile,
     passageiros: '1',
     observacao: '',
   });
@@ -111,6 +135,76 @@ function ClientPage({ client }) {
 
   useEffect(() => {
     let active = true;
+
+    const pageTitle = `Táxi Náutico · ${client.name}`;
+    document.title = pageTitle;
+
+    const setMeta = (selector, attribute, value) => {
+      let meta = document.head.querySelector(selector);
+      if (!meta) {
+        meta = document.createElement('meta');
+        if (attribute === 'property') {
+          meta.setAttribute('property', selector.match(/property=["']([^"']+)["']/)?.[1] ?? '');
+        } else {
+          meta.setAttribute('name', selector.match(/name=["']([^"']+)["']/)?.[1] ?? '');
+        }
+        document.head.appendChild(meta);
+      }
+      meta.setAttribute('content', value);
+    };
+
+    setMeta('meta[property="og:title"]', 'property', pageTitle);
+    setMeta('meta[property="og:description"]', 'property',
+      `Agende sua viagem com ${client.name}.`);
+    setMeta('meta[property="og:url"]', 'property', window.location.href);
+    setMeta('meta[property="og:image"]', 'property',
+      `${window.location.origin}/share-icon.png`);
+    setMeta('meta[name="twitter:title"]', 'name', pageTitle);
+    setMeta('meta[name="twitter:description"]', 'name',
+      `Agende sua viagem com ${client.name}.`);
+    setMeta('meta[name="twitter:image"]', 'name',
+      `${window.location.origin}/share-icon.png`);
+
+    getCustomerSupabase().auth.getSession()
+      .then(({ data, error }) => {
+        if (error) throw error;
+        const user = data.session?.user;
+        const email = user?.email_confirmed_at
+          ? normalizeEmail(user.email)
+          : '';
+        if (active) {
+          setCustomerIdentity({ email, checking: false, error: '' });
+
+          if (email) {
+            const pendingBookingKey = getPendingGoogleBookingStorageKey(client.slug);
+            const pendingRouteKey = sessionStorage.getItem(pendingBookingKey);
+            if (pendingRouteKey) {
+              sessionStorage.removeItem(pendingBookingKey);
+              setSelectedRouteKey(pendingRouteKey);
+              setSelectedDate('');
+              setDialogStep('date');
+            }
+          }
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setCustomerIdentity({
+            email: '',
+            checking: false,
+            error: formatSupabaseError(error),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+      document.title = 'Táxi Náutico';
+    };
+  }, [client]);
+
+  useEffect(() => {
+    let active = true;
     getPublicScheduleConfig(client)
       .then((config) => {
         if (!active) return;
@@ -125,6 +219,41 @@ function ClientPage({ client }) {
       active = false;
     };
   }, [client, minDate]);
+
+  useEffect(() => {
+    if (dialogStep !== 'trips' || !selectedDate) return undefined;
+
+    let active = true;
+    const loadAvailability = async (showLoading = false) => {
+      if (showLoading) {
+        setTripAvailability({ byTrip: {}, error: '', loading: true });
+      }
+
+      try {
+        const trips = await getPublicTripAvailability(client.slug, selectedDate);
+        if (!active) return;
+        setTripAvailability({
+          byTrip: Object.fromEntries(
+            trips.map((trip) => [getTripAvailabilityKey(trip), trip.remainingPassengers]),
+          ),
+          error: '',
+          loading: false,
+        });
+      } catch (error) {
+        if (active) {
+          setTripAvailability({ byTrip: {}, error: error.message, loading: false });
+        }
+      }
+    };
+
+    loadAvailability(true);
+    const availabilityRefresh = window.setInterval(() => loadAvailability(), 15000);
+
+    return () => {
+      active = false;
+      window.clearInterval(availabilityRefresh);
+    };
+  }, [client.slug, dialogStep, selectedDate]);
 
   useEffect(() => {
     if (!new URLSearchParams(location.search).has('payment_return')) return;
@@ -240,7 +369,65 @@ function ClientPage({ client }) {
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    const formattedValue = name === 'telefone'
+      ? formatBrazilianPhone(value)
+      : name === 'email'
+        ? normalizeEmail(value)
+        : value;
+    const nextFormData = { ...formData, [name]: formattedValue };
+    setFormData(nextFormData);
+
+    if (['nome', 'telefone', 'email'].includes(name)) {
+      setCustomerProfileStorageError(saveCustomerProfile({
+        ...nextFormData,
+        email: customerIdentity.email || nextFormData.email,
+      }));
+    }
+  };
+
+  const handleBookingStart = async (routeKey) => {
+    setSelectedRouteKey(routeKey);
+    setSelectedDate('');
+
+    const savedEmail = normalizeEmail(storedCustomerProfile.profile.email);
+    if (customerIdentity.email || savedEmail) {
+      setDialogStep('date');
+      return;
+    }
+
+    setIsSigningInWithGoogle(true);
+
+    try {
+      const { data, error } = await getCustomerSupabase().auth.getSession();
+      if (error) throw error;
+
+      const sessionUser = data.session?.user;
+      const sessionEmail = sessionUser?.email_confirmed_at
+        ? normalizeEmail(sessionUser.email)
+        : '';
+
+      if (sessionEmail) {
+        setCustomerIdentity({ email: sessionEmail, checking: false, error: '' });
+        setIsSigningInWithGoogle(false);
+        setDialogStep('date');
+        return;
+      }
+
+      sessionStorage.setItem(getPendingGoogleBookingStorageKey(client.slug), routeKey);
+      await signInCustomerWithGoogle(
+        client.slug,
+        `${window.location.origin}/${encodeURIComponent(client.slug)}?google_auth=1`,
+      );
+    } catch (error) {
+      sessionStorage.removeItem(getPendingGoogleBookingStorageKey(client.slug));
+      setIsSigningInWithGoogle(false);
+      setCustomerIdentity((current) => ({
+        ...current,
+        checking: false,
+        error: error.message,
+      }));
+      setDialogStep('date');
+    }
   };
 
   const handleDateSubmit = (event) => {
@@ -286,7 +473,7 @@ function ClientPage({ client }) {
   const maxPassengers = selectedTrip
     ? Number(selectedTrip.capacity)
     : client.capacity;
-  const tripUnitPrice = selectedTrip ? getPriceAmount(selectedTrip.price) : null;
+  const tripUnitPrice = selectedTrip ? parseCurrencyValue(selectedTrip.price) : null;
   const estimatedTotal = tripUnitPrice === null
     ? null
     : tripUnitPrice * Number(formData.passageiros);
@@ -311,7 +498,17 @@ function ClientPage({ client }) {
     setIsSubmittingBooking(true);
 
     try {
-      if (!checkoutRequestIdRef.current) checkoutRequestIdRef.current = crypto.randomUUID();
+      const bookingEmail = customerIdentity.email || normalizeEmail(formData.email);
+      if (!bookingEmail) {
+        throw new Error('Informe um e-mail para registrar a reserva.');
+      }
+      setCustomerProfileStorageError(saveCustomerProfile({
+        ...formData,
+        email: bookingEmail,
+      }));
+      if (!checkoutRequestIdRef.current) {
+        checkoutRequestIdRef.current = createCheckoutRequestId();
+      }
       const payment = await createMercadoPagoPayment(client.slug, {
         date: selectedDate,
         tripId: selectedTrip.tripId,
@@ -320,12 +517,12 @@ function ClientPage({ client }) {
         departure: selectedTrip.departure,
         price: selectedTrip.price,
         nome: formData.nome.trim(),
-        telefone: formData.telefone.trim(),
-        email: formData.email.trim(),
+        telefone: formatBrazilianPhone(formData.telefone),
+        email: bookingEmail,
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
       }, checkoutRequestIdRef.current, selectedPaymentMethod);
-      const customerEmail = formData.email.trim().toLowerCase();
+      const customerEmail = bookingEmail;
       const customerName = formData.nome.trim();
       const bookingSummary = {
         date: selectedDate,
@@ -391,13 +588,11 @@ function ClientPage({ client }) {
     setSelectedTrip(null);
     setBookingFormStep('details');
     setBookingError('');
-    setFormData({
-      nome: '',
-      telefone: '',
-      email: '',
+    setFormData((current) => ({
+      ...current,
       passageiros: '1',
       observacao: '',
-    });
+    }));
     setSelectedPaymentMethod('pix');
     checkoutRequestIdRef.current = null;
   };
@@ -435,13 +630,10 @@ function ClientPage({ client }) {
               <button
                 className="booking-cta"
                 type="button"
-                onClick={() => {
-                  setSelectedRouteKey(card.routeKey);
-                  setSelectedDate('');
-                  setDialogStep('date');
-                }}
+                disabled={isSigningInWithGoogle}
+                onClick={() => handleBookingStart(card.routeKey)}
               >
-                Agende sua viagem
+                {isSigningInWithGoogle ? 'Conectando ao Google...' : 'Agende sua viagem'}
               </button>
               <div className="destination-card__text">
                 <span>{`${card.originPlace} / ${card.destinationPlace}`}</span>
@@ -550,16 +742,30 @@ function ClientPage({ client }) {
       </dialog>
 
       <dialog
-        className="booking-dialog"
+        className="booking-dialog booking-dialog--closable"
         ref={tripsDialogRef}
         onCancel={handleDialogCancel}
+        aria-label="Escolha uma passagem"
       >
-        <div className="section-head">
-          <h2>Viagens disponíveis</h2>
-          <p>{selectedDate && formatDate(selectedDate)} · {client.subtitle}</p>
+        <div className="section-head booking-dialog__trips-header">
+          <button
+            className="booking-dialog__close"
+            type="button"
+            aria-label="Fechar viagens disponíveis"
+            onClick={handleDialogCancel}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
         </div>
 
         <div className="schedule-list">
+          {tripAvailability.error && (
+            <p className="schedule-error" role="alert">
+              Não foi possível consultar as passagens disponíveis: {tripAvailability.error}
+            </p>
+          )}
           {tripGroups.map((group) => {
             const groupTrips = group.trips.filter((trip) => (
               trip.kind === group.kind
@@ -572,12 +778,32 @@ function ClientPage({ client }) {
 
             const tripItems = groupTrips.map((trip) => {
               const [tripOrigin, tripDestination] = trip.route.split(' → ');
+              const tripPriceAmount = parseCurrencyValue(trip.price);
+              const remainingPassengers = tripAvailability.byTrip[getTripAvailabilityKey(trip)];
+              const isAvailabilityUnavailable = tripAvailability.loading
+                || Boolean(tripAvailability.error)
+                || remainingPassengers === undefined
+                || remainingPassengers === 0
+                || tripPriceAmount === null;
+              const formattedTripPrice = tripPriceAmount === null
+                ? 'Preço indisponível'
+                : formatCurrencyValue(tripPriceAmount);
+              const availabilityLabel = tripAvailability.loading
+                ? 'Consultando disponibilidade...'
+                : tripAvailability.error || remainingPassengers === undefined
+                  ? 'Disponibilidade indisponível'
+                  : remainingPassengers === 0
+                    ? 'Esgotado'
+                    : remainingPassengers === 1
+                      ? 'Resta 1 passagem'
+                      : `Restam ${remainingPassengers} passagens`;
 
               return (
                 <button
-                  className={`schedule-item schedule-item--selectable schedule-item--${trip.kind}`}
+                  className={`schedule-item schedule-item--selectable schedule-item--ticket schedule-item--${trip.kind}`}
                   key={`${trip.kind}-${trip.route}-${trip.departure}`}
                   type="button"
+                  disabled={isAvailabilityUnavailable}
                   onClick={() => {
                     setSelectedTrip(trip);
                     setBookingFormStep('details');
@@ -586,30 +812,65 @@ function ClientPage({ client }) {
                     setBookingError('');
                     setPaymentState({ payment: null, error: '', copied: false });
                     setSelectedPaymentMethod('pix');
-                    checkoutRequestIdRef.current = crypto.randomUUID();
                     setDialogStep('booking');
                   }}
                 >
-                  <span className="schedule-item__meta">
-                    <strong>Origem: {tripOrigin}</strong>
-                    <strong>Destino: {tripDestination}</strong>
-                    <span>Disponível para até {trip.capacity} passageiros</span>
+                  <span className="schedule-item__journey">
+                    <span className="schedule-item__stop">
+                      <span>Origem</span>
+                      <strong>{tripOrigin}</strong>
+                    </span>
+                    <svg className="schedule-item__connector" viewBox="0 0 32 12" fill="none" aria-hidden="true">
+                      <path d="M1 6h27m-5-5 5 5-5 5" />
+                    </svg>
+                    <span className="schedule-item__stop schedule-item__stop--destination">
+                      <span>Destino</span>
+                      <strong>{tripDestination}</strong>
+                    </span>
                   </span>
 
-                  <span className="schedule-item__time">
-                    <span className="time-badge">{trip.departure}</span>
-                    <span className="pill">{trip.price}</span>
+                  <span className="schedule-item__trip-meta">
+                    <span className="schedule-item__trip-meta-item schedule-item__trip-meta-item--date">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                        <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17" />
+                      </svg>
+                      Ida: {formatShortDate(selectedDate)}
+                    </span>
+                    <span className="schedule-item__trip-meta-divider" aria-hidden="true" />
+                    <span className="schedule-item__trip-meta-item schedule-item__trip-meta-item--time">
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3.5 2" />
+                      </svg>
+                      Saída: {trip.departure}
+                    </span>
+                    <span className="schedule-item__capacity" aria-live="polite">
+                      {availabilityLabel}
+                    </span>
+                  </span>
+
+                  <span className="schedule-item__offer">
+                    <span className="schedule-item__fare">
+                      <span>Por passageiro</span>
+                      <strong>{formattedTripPrice}</strong>
+                    </span>
+                  </span>
+
+                  <span className="schedule-item__action">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M3 4h2l2.1 11.1a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 1.9-1.4L22 9H7" />
+                      <circle cx="10" cy="21" r="1" />
+                      <circle cx="18" cy="21" r="1" />
+                    </svg>
+                    Comprar passagem
                   </span>
                 </button>
               );
             });
 
-            if (group.kind === 'weekly') {
-              return tripItems;
-            }
-
             return (
-              <section className={`schedule-group schedule-group--${group.kind}`} key={group.kind}>
+              <section className="schedule-category" key={group.kind}>
                 <h3>{group.title}</h3>
                 {tripItems}
               </section>
@@ -617,11 +878,6 @@ function ClientPage({ client }) {
           })}
         </div>
 
-        <div className="dialog-actions">
-          <button className="button button--secondary" type="button" onClick={() => setDialogStep('date')}>
-            Voltar
-          </button>
-        </div>
       </dialog>
 
       <dialog
@@ -706,7 +962,7 @@ function ClientPage({ client }) {
                           {paymentState.payment.bookingSummary.unitPrice !== null && (
                             <div>
                               <dt>Valor por passageiro</dt>
-                              <dd>{formatCurrency(paymentState.payment.bookingSummary.unitPrice)}</dd>
+                              <dd>{formatCurrencyValue(paymentState.payment.bookingSummary.unitPrice)}</dd>
                             </div>
                           )}
                           <div>
@@ -720,7 +976,7 @@ function ClientPage({ client }) {
                         </dl>
                         <div className="booking-payment__summary-total">
                           <span>Total do pedido</span>
-                          <strong>{formatCurrency(paymentState.payment.amount)}</strong>
+                          <strong>{formatCurrencyValue(paymentState.payment.amount)}</strong>
                         </div>
                       </section>
                     )}
@@ -753,7 +1009,7 @@ function ClientPage({ client }) {
                       onClick={() => {
                         setPaymentState({ payment: null, error: '', copied: false });
                         setBookingError('');
-                        checkoutRequestIdRef.current = crypto.randomUUID();
+                        checkoutRequestIdRef.current = null;
                       }}
                     >
                       Tentar novamente
@@ -783,7 +1039,7 @@ function ClientPage({ client }) {
                     )}
                     <p className="booking-payment__total">
                       <span>Total do pedido</span>
-                      <strong>{formatCurrency(paymentState.payment.amount)}</strong>
+                      <strong>{formatCurrencyValue(paymentState.payment.amount)}</strong>
                     </p>
                     {paymentState.payment.paymentMethod !== 'credit_card' && (
                       <>
@@ -841,18 +1097,18 @@ function ClientPage({ client }) {
                 <p><strong>Origem:</strong> {origin}</p>
                 <p><strong>Destino:</strong> {destination}</p>
                 <p><strong>Horário:</strong> {selectedTrip.departure}</p>
-                <p><strong>Valor por passageiro:</strong> {selectedTrip.price}</p>
+                <p><strong>Valor por passageiro:</strong> {formatCurrencyValue(selectedTrip.price)}</p>
                 {estimatedTotal !== null && (
-                  <p><strong>Total estimado:</strong> {new Intl.NumberFormat('pt-BR', {
-                    style: 'currency',
-                    currency: 'BRL',
-                  }).format(estimatedTotal)}</p>
+                  <p><strong>Total estimado:</strong> {formatCurrencyValue(estimatedTotal)}</p>
                 )}
               </div>
             )}
 
             <form className="booking-form" onSubmit={handleSubmit}>
               {bookingError && <p className="management-error" role="alert">{bookingError}</p>}
+              {customerProfileStorageError && (
+                <p className="management-error" role="status">{customerProfileStorageError}</p>
+              )}
               {bookingFormStep === 'details' ? (
                 <>
                   <label>
@@ -871,6 +1127,7 @@ function ClientPage({ client }) {
                     Telefone
                     <input
                       type="tel"
+                      inputMode="tel"
                       name="telefone"
                       value={formData.telefone}
                       onChange={handleChange}
@@ -879,18 +1136,35 @@ function ClientPage({ client }) {
                     />
                   </label>
 
-                  <label>
-                    E-mail
-                    <input
-                      type="email"
-                      name="email"
-                      autoComplete="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      placeholder="voce@exemplo.com"
-                      required
-                    />
-                  </label>
+                  {customerIdentity.checking ? (
+                    <p role="status">Verificando o e-mail da sua conta...</p>
+                  ) : customerIdentity.email ? (
+                    <p>
+                      <strong>E-mail da conta:</strong> {customerIdentity.email}
+                    </p>
+                  ) : (
+                    <>
+                      {customerIdentity.error && (
+                        <p className="management-error" role="alert">
+                          Não foi possível verificar sua conta. Informe seu e-mail para continuar.
+                        </p>
+                      )}
+                      <label>
+                        E-mail
+                        <input
+                          type="email"
+                          name="email"
+                          autoComplete="email"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={formData.email}
+                          onChange={handleChange}
+                          placeholder="voce@exemplo.com"
+                          required
+                        />
+                      </label>
+                    </>
+                  )}
 
                   <div className="passenger-field">
                     <span className="passenger-field__label" id="passenger-count-label">Passageiros</span>
@@ -988,7 +1262,11 @@ function ClientPage({ client }) {
 
               <div className={`dialog-actions${bookingFormStep === 'payment' ? ' dialog-actions--payment' : ' dialog-actions--booking-details'}`}>
                 {bookingFormStep === 'details' ? (
-                  <button type="submit" className="button button--primary">
+                  <button
+                    type="submit"
+                    className="button button--primary"
+                    disabled={customerIdentity.checking}
+                  >
                     Continuar para pagamento
                   </button>
                 ) : (

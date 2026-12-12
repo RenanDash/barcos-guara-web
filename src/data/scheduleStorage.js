@@ -19,6 +19,35 @@ export function getPublicScheduleConfig(client) {
   return getSchedule(client.slug);
 }
 
+export async function getPublicTripAvailability(clientSlug, travelDate) {
+  const { data, error } = await getSupabase().rpc('get_public_trip_availability', {
+    p_client_slug: clientSlug,
+    p_travel_date: travelDate,
+  });
+  if (error) throw new Error(formatSupabaseError(error));
+  if (!Array.isArray(data)) {
+    throw new Error('O Supabase retornou uma disponibilidade de viagens inválida.');
+  }
+
+  return data.map((trip) => {
+    const remainingPassengers = Number(trip?.remaining_passengers);
+    if (
+      typeof trip?.trip_id !== 'string'
+      || !['weekly', 'tour', 'special'].includes(trip.trip_kind)
+      || !Number.isInteger(remainingPassengers)
+      || remainingPassengers < 0
+    ) {
+      throw new Error('O Supabase retornou uma disponibilidade de viagem inválida.');
+    }
+
+    return {
+      tripId: trip.trip_id,
+      kind: trip.trip_kind,
+      remainingPassengers,
+    };
+  });
+}
+
 export async function saveScheduleConfig(clientSlug, scheduleConfig) {
   const { error } = await getSupabase().rpc('save_manager_schedule', {
     p_client_slug: clientSlug,

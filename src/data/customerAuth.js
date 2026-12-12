@@ -34,10 +34,10 @@ export async function signUpCustomer(email, password, name, clientSlug = '') {
   return data;
 }
 
-export async function signInCustomerWithGoogle(clientSlug = '') {
+export async function signInCustomerWithGoogle(clientSlug = '', redirectTo = '') {
   const { error } = await getCustomerSupabase().auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: getCustomerPortalUrl(clientSlug) },
+    options: { redirectTo: redirectTo || getCustomerPortalUrl(clientSlug) },
   });
   if (!error) return;
 

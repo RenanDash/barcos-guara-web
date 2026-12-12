@@ -188,6 +188,12 @@ img {
   color: var(--primary-text);
 }
 
+.home-management-link {
+  min-height: 40px;
+  padding: 8px 14px;
+  white-space: nowrap;
+}
+
 .hero {
   padding: 56px 0 36px;
 }
@@ -1058,6 +1064,18 @@ button.calendar-day--selected:disabled {
   background: #f9f9fb;
 }
 
+.schedule-category {
+  display: grid;
+  gap: 10px;
+}
+
+.schedule-category h3 {
+  margin: 0;
+  color: #3a3a3c;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
 .schedule-group--weekly {
   border-color: var(--category-weekly-border);
   background: var(--category-weekly-background);
@@ -1472,6 +1490,10 @@ textarea {
   padding-right: 48px;
 }
 
+.booking-dialog__trips-header {
+  min-height: 40px;
+}
+
 .booking-dialog--closable:not(.booking-dialog--payment) .booking-dialog__close {
   position: absolute;
   top: -7px;
@@ -1719,6 +1741,200 @@ textarea {
 .booking-dialog .schedule-item--special {
   border-color: var(--category-special-border);
   background: var(--category-special-background);
+}
+
+.booking-dialog .schedule-item--ticket,
+.booking-dialog .schedule-item--ticket.schedule-item--weekly,
+.booking-dialog .schedule-item--ticket.schedule-item--tour,
+.booking-dialog .schedule-item--ticket.schedule-item--special {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: 0 6px 18px rgba(28, 28, 30, 0.06);
+  text-align: left;
+}
+
+.booking-dialog .schedule-item--ticket:hover,
+.booking-dialog .schedule-item--ticket:focus-visible {
+  border-color: var(--primary);
+}
+
+.booking-dialog .schedule-item--ticket:focus-visible {
+  outline: 3px solid rgba(0, 122, 255, 0.2);
+  outline-offset: 2px;
+}
+
+.schedule-item__journey {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.schedule-item__stop {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.schedule-item__stop--destination {
+  justify-items: end;
+  text-align: right;
+}
+
+.schedule-item__stop > span {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.schedule-item__stop strong {
+  overflow-wrap: anywhere;
+  font-size: clamp(1.05rem, 2.8vw, 1.4rem);
+  font-weight: 780;
+  line-height: 1.2;
+}
+
+.schedule-item__connector {
+  width: 48px;
+  color: var(--primary-text);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.schedule-item__trip-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.schedule-item__trip-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.schedule-item__trip-meta-item--time {
+  justify-self: end;
+  text-align: right;
+}
+
+.schedule-item__trip-meta-item svg {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  color: var(--text);
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.schedule-item__trip-meta-divider {
+  grid-column: 2;
+  grid-row: 1;
+  width: 1px;
+  height: 22px;
+  background: var(--border);
+}
+
+.schedule-item__capacity {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.schedule-item__offer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.schedule-item__fare {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.schedule-item__fare > span {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.schedule-item__fare strong {
+  font-size: clamp(1.65rem, 4vw, 2.5rem);
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.schedule-item__action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  margin-top: 18px;
+  padding: 13px 18px;
+  border-radius: 16px;
+  color: var(--primary-foreground);
+  background: linear-gradient(110deg, var(--primary), var(--primary-dark));
+  font-size: 1.05rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.schedule-item__action svg {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.booking-dialog .schedule-item--ticket:hover .schedule-item__action,
+.booking-dialog .schedule-item--ticket:focus-visible .schedule-item__action {
+  background: linear-gradient(110deg, var(--primary-dark), var(--primary));
+}
+
+.booking-dialog .schedule-item--ticket:disabled,
+.booking-dialog .schedule-item--ticket:disabled:hover,
+.booking-dialog .schedule-item--ticket:disabled:focus-visible {
+  border-color: var(--border);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__action {
+  color: var(--muted);
+  background: var(--card-strong);
 }
 
 .booking-dialog .schedule-item__meta span {
@@ -2063,6 +2279,33 @@ textarea {
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.customer-auth-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.customer-auth-choice p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.customer-auth-choice .management-error {
+  grid-column: 1 / -1;
+}
+
+.customer-auth-choice .customer-google-button {
+  width: auto;
+  min-width: 190px;
+  margin-top: 0;
 }
 
 .customer-google-button svg {
@@ -2882,6 +3125,14 @@ textarea {
     display: none;
   }
 
+  .customer-auth-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-auth-choice .customer-google-button {
+    width: 100%;
+  }
+
   .customer-bottom-nav {
     display: grid;
     position: fixed;
@@ -3159,6 +3410,69 @@ textarea {
 
   .schedule-item__time {
     flex-wrap: wrap;
+  }
+
+  .booking-dialog .schedule-item--ticket,
+  .booking-dialog .schedule-item--ticket.schedule-item--weekly,
+  .booking-dialog .schedule-item--ticket.schedule-item--tour,
+  .booking-dialog .schedule-item--ticket.schedule-item--special {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 16px;
+  }
+
+  .schedule-item__journey {
+    grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .schedule-item__connector {
+    width: 30px;
+  }
+
+  .schedule-item__trip-meta {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 8px;
+  }
+
+  .schedule-item__trip-meta-item {
+    gap: 5px;
+    font-size: 0.82rem;
+  }
+
+  .schedule-item__trip-meta-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .schedule-item__trip-meta-item--date {
+    grid-column: 1;
+  }
+
+  .schedule-item__trip-meta-item--time {
+    grid-column: 2;
+  }
+
+  .schedule-item__trip-meta-divider {
+    display: none;
+  }
+
+  .schedule-item__fare {
+    gap: 6px;
+  }
+
+  .schedule-item__fare > span {
+    font-size: 0.78rem;
+  }
+
+  .schedule-item__fare strong {
+    font-size: clamp(1.25rem, 6vw, 1.75rem);
+  }
+
+  .schedule-item__action {
+    min-height: 52px;
+    margin-top: 16px;
   }
 
   .booking-dialog {
@@ -3639,7 +3953,8 @@ textarea {
     background: #2b3c4d;
   }
 
-  .schedule-group h3 {
+  .schedule-group h3,
+  .schedule-category h3 {
     color: var(--text);
   }
 

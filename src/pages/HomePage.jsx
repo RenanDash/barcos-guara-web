@@ -27,6 +27,9 @@ function HomePage({ clients, clientsError = '' }) {
             {clients.map((client) => (
               <Link to={`/${client.slug}`} key={client.slug}>{client.name}</Link>
             ))}
+            <Link className="button button--secondary home-management-link" to="/login">
+              Gerenciamento
+            </Link>
           </nav>
         </div>
       </header>

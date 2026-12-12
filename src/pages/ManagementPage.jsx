@@ -22,6 +22,12 @@ import {
   getExpenseOccurrences,
   saveExpenses,
 } from '../data/expenseStorage';
+import {
+  formatBrazilianPhone,
+  formatCurrencyInput,
+  formatCurrencyValue,
+  parseCurrencyValue,
+} from '../data/inputMasks';
 
 const WEEK_DAYS = [
   { value: 0, label: 'Dom' },
@@ -71,7 +77,7 @@ function TripForm({ section, boats, trip: initialTrip, onSubmit, onCancel }) {
     origin: initialTrip?.route?.split(' → ')[0] ?? '',
     destination: initialTrip?.route?.split(' → ').slice(1).join(' → ') ?? '',
     departure: initialTrip?.departure ?? '07:00',
-    price: initialTrip?.price ?? '',
+    price: formatCurrencyValue(initialTrip?.price ?? ''),
     daysOfWeek: initialTrip?.daysOfWeek ?? [],
   });
   const selectedBoat = boats.find((boat) => boat.id === selectedBoatId);
@@ -143,9 +149,11 @@ function TripForm({ section, boats, trip: initialTrip, onSubmit, onCancel }) {
         <label>
           Valor
           <input
+            type="text"
+            inputMode="decimal"
             value={trip.price}
-            onChange={(event) => update('price', event.target.value)}
-            placeholder="Ex: R$ 220,00"
+            onChange={(event) => update('price', formatCurrencyInput(event.target.value))}
+            placeholder="R$ 0,00"
             required
           />
         </label>
@@ -222,7 +230,7 @@ function BoatForm({ onSubmit, onCancel }) {
     onSubmit({
       name: name.trim(),
       capacity: Number(capacity),
-      contactPhone: contactPhone.trim(),
+      contactPhone: formatBrazilianPhone(contactPhone),
     });
   };
 
@@ -241,9 +249,10 @@ function BoatForm({ onSubmit, onCancel }) {
         Telefone de contato
         <input
           type="tel"
+          inputMode="tel"
           autoComplete="tel"
           value={contactPhone}
-          onChange={(event) => setContactPhone(event.target.value)}
+          onChange={(event) => setContactPhone(formatBrazilianPhone(event.target.value))}
           placeholder="(00) 00000-0000"
         />
       </label>
@@ -284,6 +293,7 @@ function BoatForm({ onSubmit, onCancel }) {
 }
 
 function ExpenseForm({ onSubmit, onCancel }) {
+  const [error, setError] = useState('');
   const [expense, setExpense] = useState({
     date: todayValue(),
     category: 'combustivel',
@@ -294,15 +304,24 @@ function ExpenseForm({ onSubmit, onCancel }) {
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    const amount = parseCurrencyValue(expense.amount);
+    if (amount === null || amount < 0.01) {
+      setError('Informe um valor válido, maior que zero.');
+      return;
+    }
+
     onSubmit({
       ...expense,
       id: createId(),
-      amount: Number(expense.amount),
+      amount,
       description: expense.description.trim(),
     });
   };
 
-  const update = (field, value) => setExpense((current) => ({ ...current, [field]: value }));
+  const update = (field, value) => {
+    setError('');
+    setExpense((current) => ({ ...current, [field]: value }));
+  };
 
   return (
     <form className="management-form" onSubmit={handleSubmit}>
@@ -331,12 +350,12 @@ function ExpenseForm({ onSubmit, onCancel }) {
         <label>
           Valor
           <input
-            type="number"
-            min="0.01"
-            step="0.01"
+            type="text"
+            inputMode="decimal"
             value={expense.amount}
-            onChange={(event) => update('amount', event.target.value)}
-            placeholder="0,00"
+            onChange={(event) => update('amount', formatCurrencyInput(event.target.value))}
+            placeholder="R$ 0,00"
+            aria-invalid={Boolean(error)}
             required
           />
         </label>
@@ -351,6 +370,8 @@ function ExpenseForm({ onSubmit, onCancel }) {
           required
         />
       </label>
+
+      {error && <p className="management-error" role="alert">{error}</p>}
 
       <label className="expense-recurring-option">
         <input
@@ -725,7 +746,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const editingTrip = dialog?.mode === 'edit'
     ? dialogTrips.find((trip) => trip.id === dialog.tripId)
     : null;
-  const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const now = new Date();
   const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
   const monthExpenses = getExpenseOccurrences(
@@ -912,7 +932,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
               </svg>
             </span>
             <span className="management-shortcut__title">Gastos</span>
-            <span>{currency.format(monthExpensesTotal)} neste mês · {expenseState.expenses.length} lançamentos</span>
+            <span>{formatCurrencyValue(monthExpensesTotal)} neste mês · {expenseState.expenses.length} lançamentos</span>
             <span className="management-shortcut__action">
               Ver gastos <span aria-hidden="true">→</span>
             </span>
@@ -1052,7 +1072,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                               <tr key={boat.id}>
                                 <th scope="row" data-label="Barco">{boat.name}</th>
                                 <td data-label="Capacidade">{boat.capacity} passageiros</td>
-                                <td data-label="Telefone">{boat.contactPhone || 'Não informado'}</td>
+                                <td data-label="Telefone">
+                                  {formatBrazilianPhone(boat.contactPhone) || 'Não informado'}
+                                </td>
                                 <td data-label="Mercado Pago">
                                   {mercadoPagoState.loading
                                     ? 'Verificando...'
@@ -1117,7 +1139,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             ) : dialog.mode === 'expenses' ? (
               <>
                 <p className="management-expenses__summary">
-                  {currency.format(monthExpensesTotal)} registrados neste mês
+                  {formatCurrencyValue(monthExpensesTotal)} registrados neste mês
                 </p>
                 <div className="management-category__actions">
                   <button
@@ -1161,7 +1183,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           <div className="management-booking-customer" key={booking.id}>
                             <strong>{booking.nome} · {booking.passageiros} passageiro(s)</strong>
                             <span>{paymentStatusLabels[booking.paymentStatus] ?? booking.paymentStatus}</span>
-                            <span>Telefone: {booking.telefone}</span>
+                            <span>Telefone: {formatBrazilianPhone(booking.telefone)}</span>
                             {booking.observacao && <span>Observação: {booking.observacao}</span>}
                           </div>
                         ))}
@@ -1192,7 +1214,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           {EXPENSE_CATEGORIES.find((category) => category.value === expense.category)?.label
                             ?? expense.category}
                           {' · '}
-                          {currency.format(expense.amount)}
+                          {formatCurrencyValue(expense.amount)}
                         </strong>
                         <span>{expense.date} · {expense.description}</span>
                         {expense.recurring && <span>Recorrente · contabilizado uma vez por mês</span>}
@@ -1237,7 +1259,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                         <strong>{trip.route}</strong>
                         <span>
                           {trip.date ? `Data: ${trip.date} · ` : ''}
-                          {trip.departure} · {trip.price} · até {trip.capacity} passageiros
+                          {trip.departure} · {formatCurrencyValue(trip.price)} · até {trip.capacity} passageiros
                         </span>
                         {trip.boatName && <span>Embarcação: {trip.boatName}</span>}
                         {trip.daysOfWeek && (

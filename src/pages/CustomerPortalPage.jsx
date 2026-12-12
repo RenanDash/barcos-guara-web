@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import { getCustomerSupabase } from '../data/supabase';
+import { normalizeEmail } from '../data/inputMasks';
 import {
   getVerifiedCustomerBookings,
   requestPasswordReset,
@@ -26,7 +27,7 @@ const managerEmailSuffix = '@manager.barcos-guara.invalid';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isCustomerCredentialId(value) {
-  const email = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const email = normalizeEmail(value);
   return emailPattern.test(email) && !email.endsWith(managerEmailSuffix);
 }
 
@@ -57,7 +58,7 @@ function CustomerPortalPage() {
   const location = useLocation();
   const clientSlug = new URLSearchParams(location.search).get('client');
   const purchaseEmail = typeof location.state?.email === 'string'
-    ? location.state.email.trim().toLowerCase()
+    ? normalizeEmail(location.state.email)
     : '';
   const purchaseName = typeof location.state?.name === 'string'
     ? location.state.name.trim()
@@ -235,9 +236,10 @@ function CustomerPortalPage() {
     setError('');
     setMessage('');
     try {
+      const normalizedEmail = normalizeEmail(email);
       if (isPasswordRecovery) {
         const updatedUser = await updateCustomerPassword(password);
-        await saveBrowserPasswordCredential(updatedUser.email ?? email, password);
+        await saveBrowserPasswordCredential(normalizeEmail(updatedUser.email ?? normalizedEmail), password);
         setIsPasswordRecovery(false);
         const clientQuery = clientSlug
           ? `?client=${encodeURIComponent(clientSlug)}`
@@ -249,12 +251,12 @@ function CustomerPortalPage() {
         return;
       }
       if (isResetRequest) {
-        await requestPasswordReset(email, clientSlug);
+        await requestPasswordReset(normalizedEmail, clientSlug);
         setMessage('Se houver uma conta com esse e-mail, enviaremos as instruções de recuperação.');
         return;
       }
       if (isSignUp) {
-        const result = await signUpCustomer(email, password, name, clientSlug);
+        const result = await signUpCustomer(normalizedEmail, password, name, clientSlug);
         if (!result.session) {
           setMessage('Conta criada. Confirme o e-mail pelo link enviado para acessar as passagens.');
         } else {
@@ -264,7 +266,6 @@ function CustomerPortalPage() {
         return;
       }
 
-      const normalizedEmail = email.trim().toLowerCase();
       const signedInUser = await signInCustomer(normalizedEmail, password);
       await saveBrowserPasswordCredential(normalizedEmail, password);
       setUser(signedInUser);
@@ -282,8 +283,9 @@ function CustomerPortalPage() {
     setError('');
     setMessage('');
     try {
-      const result = await signUpCustomer(email, password, name, clientSlug);
-      await saveBrowserPasswordCredential(email, password);
+      const normalizedEmail = normalizeEmail(email);
+      const result = await signUpCustomer(normalizedEmail, password, name, clientSlug);
+      await saveBrowserPasswordCredential(normalizedEmail, password);
       setPassword('');
       if (!result.session) {
         setMessage('Conta criada. Confirme o e-mail pelo link enviado para acessar as passagens.');
@@ -361,7 +363,7 @@ function CustomerPortalPage() {
           ) : user ? (
             <>
               <div className="management-category__actions">
-                <span>Conta: {user.email}</span>
+                <span>Conta: {normalizeEmail(user.email)}</span>
                 <button className="button button--secondary" type="button" onClick={signOut}>
                   Sair
                 </button>
@@ -402,8 +404,10 @@ function CustomerPortalPage() {
                       type="email"
                       name="customerRecoveryEmail"
                       autoComplete="section-customer email"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={email}
-                      onChange={(event) => setEmail(event.target.value)}
+                      onChange={(event) => setEmail(normalizeEmail(event.target.value))}
                       required
                     />
                   </label>
@@ -431,8 +435,10 @@ function CustomerPortalPage() {
                       type="email"
                       name="customerEmail"
                       autoComplete="section-customer username"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       value={email}
-                      onChange={(event) => setEmail(event.target.value)}
+                      onChange={(event) => setEmail(normalizeEmail(event.target.value))}
                       required
                     />
                   </label>
@@ -553,6 +559,8 @@ function CustomerPortalPage() {
                 type="email"
                 name="customerEmail"
                 autoComplete="section-customer email"
+                autoCapitalize="none"
+                spellCheck={false}
                 value={email}
                 readOnly
               />
