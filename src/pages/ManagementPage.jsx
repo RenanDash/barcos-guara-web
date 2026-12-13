@@ -8,6 +8,7 @@ import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
   getScheduleConfig,
+  getTripsForDate,
   saveScheduleConfig,
 } from '../data/scheduleStorage';
 import {
@@ -15,7 +16,11 @@ import {
   removeLegacyTripImages,
 } from '../data/scheduleTypeImages';
 import { formatTripTime } from '../data/scheduleTime';
-import { getBookings } from '../data/bookingStorage';
+import {
+  getBookings,
+  recordManagerPaidSeat,
+} from '../data/bookingStorage';
+import { getHistoryTrips, getSeatLayout } from '../data/bookingHistory';
 import { getBoats, addBoat as createBoat } from '../data/boatStorage';
 import {
   getMercadoPagoAccountStatus,
@@ -80,11 +85,27 @@ function todayValue() {
   return `${year}-${month}-${day}`;
 }
 
+function toDateInputValue(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function formatBookingDate(date) {
   return new Intl.DateTimeFormat('pt-BR', {
     dateStyle: 'full',
     timeZone: 'UTC',
   }).format(new Date(`${date}T12:00:00Z`));
+}
+
+function getScheduleTrips(config, date) {
+  if (!config) return [];
+  return getTripsForDate({
+    weekly: Array.isArray(config.weekly) ? config.weekly : [],
+    tours: Array.isArray(config.tours) ? config.tours : [],
+    special: Array.isArray(config.special) ? config.special : [],
+  }, date);
 }
 
 function TripForm({
@@ -321,7 +342,7 @@ function BoatForm({ onSubmit, onCancel }) {
   );
 }
 
-function ExpenseForm({ onSubmit, onCancel }) {
+function ExpenseForm({ onSubmit }) {
   const [error, setError] = useState('');
   const [expense, setExpense] = useState({
     date: todayValue(),
@@ -412,9 +433,6 @@ function ExpenseForm({ onSubmit, onCancel }) {
       </label>
 
       <div className="dialog-actions">
-        <button className="button button--secondary" type="button" onClick={onCancel}>
-          Cancelar
-        </button>
         <button className="button button--primary" type="submit">
           Adicionar
         </button>
@@ -429,6 +447,19 @@ function formatWeekdays(days) {
     .join(', ');
 }
 
+function ConnectionStatus({ connected }) {
+  return (
+    <span className={`management-settings-status management-settings-status--${connected ? 'connected' : 'disconnected'}`}>
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        {connected
+          ? <path d="m5 12 4 4L19 6" />
+          : <path d="m6 6 12 12M18 6 6 18" />}
+      </svg>
+      {connected ? 'Conectado' : 'Desconectado'}
+    </span>
+  );
+}
+
 function ManagementPage({ client, onLogout, onClientUpdate }) {
   const navigate = useNavigate();
   const dialogRef = useRef(null);
@@ -440,6 +471,18 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
   const [bookingState, setBookingState] = useState({ bookings: [], error: '', loading: true });
   const [boatState, setBoatState] = useState({ boats: [], error: '', loading: true });
+  const [historyMode, setHistoryMode] = useState('trip');
+  const [historyDate, setHistoryDate] = useState('');
+  const [historyCalendarMonth, setHistoryCalendarMonth] = useState(() => {
+    const date = new Date();
+    return new Date(date.getFullYear(), date.getMonth(), 1);
+  });
+  const [selectedHistoryTripKey, setSelectedHistoryTripKey] = useState('');
+  const [bookingNameSearch, setBookingNameSearch] = useState('');
+  const [searchedBookingName, setSearchedBookingName] = useState('');
+  const [manualCustomerName, setManualCustomerName] = useState('');
+  const [manualPaymentType, setManualPaymentType] = useState('');
+  const [isRecordingManualPayment, setIsRecordingManualPayment] = useState(false);
   const [mercadoPagoState, setMercadoPagoState] = useState({
     connected: false,
     accountId: null,
@@ -449,6 +492,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const [googleState, setGoogleState] = useState({ linked: false, loading: true, error: '' });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const seatBoardRef = useRef(null);
   const [primaryColor, setPrimaryColor] = useState(
     () => normalizePrimaryColor(client.primaryColor ?? DEFAULT_PRIMARY_COLOR),
   );
@@ -457,6 +501,12 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     error: '',
     message: '',
   });
+
+  useEffect(() => {
+    if (selectedHistoryTripKey) {
+      seatBoardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [selectedHistoryTripKey]);
   const [whatsappNumber, setWhatsAppNumber] = useState(
     () => formatWhatsAppNumberForInput(client.whatsappNumber),
   );
@@ -465,6 +515,44 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     error: '',
     message: '',
   });
+
+  const closeManagementDialog = () => {
+    setDialog(null);
+    setHistoryMode('trip');
+    setHistoryDate('');
+    setSelectedHistoryTripKey('');
+    setBookingNameSearch('');
+    setSearchedBookingName('');
+    setError('');
+    setMessage('');
+  };
+
+  const openBookingHistory = (mode) => {
+    setHistoryMode(mode);
+    setHistoryDate('');
+    setSelectedHistoryTripKey('');
+    setBookingNameSearch('');
+    setSearchedBookingName('');
+    setError('');
+    setMessage('');
+    setDialog({ mode: 'bookings' });
+  };
+
+  const openSettingsDialog = (mode) => {
+    setError('');
+    setMessage('');
+    setDialog({ mode });
+  };
+
+  const goBackInHistory = () => {
+    if (selectedHistoryTripKey) {
+      setSelectedHistoryTripKey('');
+      return;
+    }
+    if (historyDate) {
+      setHistoryDate('');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -559,6 +647,31 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       element.close();
     }
   }, [dialog]);
+
+  const handleManualPaidSeatSubmit = async (event) => {
+    event.preventDefault();
+    if (dialog?.mode !== 'manual-seat') return;
+
+    setError('');
+    setIsRecordingManualPayment(true);
+    try {
+      await recordManagerPaidSeat(
+        client.slug,
+        dialog.trip,
+        dialog.seatNumber,
+        manualCustomerName.trim(),
+        manualPaymentType || null,
+      );
+      const bookings = await getBookings(client.slug);
+      setBookingState({ bookings, error: '', loading: false });
+      setMessage(`O lugar ${String(dialog.seatNumber).padStart(2, '0')} foi confirmado como pago.`);
+      setDialog({ mode: 'bookings' });
+    } catch (saveError) {
+      setError(`Não foi possível confirmar o pagamento: ${saveError.message}`);
+    } finally {
+      setIsRecordingManualPayment(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -963,6 +1076,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       expenses: expenseState.expenses.filter((expense) => !expense.recurring),
     },
   ].filter((group) => group.expenses.length > 0);
+  const today = todayValue();
   const paymentStatusLabels = {
     not_required: 'Reserva sem cobrança online',
     pending: 'Aguardando pagamento',
@@ -972,31 +1086,62 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     refunded: 'Pagamento estornado',
     refund_pending: 'Estorno em análise',
   };
-  const bookingsByTrip = bookingState.bookings.reduce((groups, booking) => {
-    const tripKey = [
-      booking.date,
-      booking.kind,
-      booking.tripId ?? `${booking.route}|${booking.departure}`,
-    ].join('|');
-    let tripGroup = groups.find((group) => group.key === tripKey);
-
-    if (!tripGroup) {
-      tripGroup = {
-        key: tripKey,
-        date: booking.date,
-        kind: booking.kind,
-        route: booking.route,
-        departure: booking.departure,
-        bookings: [],
-      };
-      groups.push(tripGroup);
-    }
-
-    tripGroup.bookings.push(booking);
-    return groups;
-  }, []).sort((first, second) => (
-    first.date.localeCompare(second.date) || first.departure.localeCompare(second.departure)
-  ));
+  const paymentTypeLabels = {
+    pix: 'Pix',
+    credit_card: 'Crédito',
+    debit_card: 'Débito',
+    cash: 'Dinheiro',
+    other: 'Outros',
+    card_unknown: 'Cartão — tipo não identificado',
+    not_reported: 'Não informado',
+  };
+  const historyTrips = historyDate
+    ? getHistoryTrips(
+      historyDate >= today ? getScheduleTrips(state.config, historyDate) : [],
+      bookingState.bookings,
+      historyDate,
+      today,
+    )
+    : [];
+  const selectedHistoryTrip = historyTrips.find((trip) => trip.key === selectedHistoryTripKey);
+  const selectedTripSeatLayout = selectedHistoryTrip
+    ? getSeatLayout(selectedHistoryTrip)
+    : null;
+  const firstCalendarWeekday = new Date(
+    historyCalendarMonth.getFullYear(),
+    historyCalendarMonth.getMonth(),
+    1,
+  ).getDay();
+  const daysInCalendarMonth = new Date(
+    historyCalendarMonth.getFullYear(),
+    historyCalendarMonth.getMonth() + 1,
+    0,
+  ).getDate();
+  const calendarDays = [
+    ...Array(firstCalendarWeekday).fill(null),
+    ...Array.from(
+      { length: daysInCalendarMonth },
+      (_, index) => new Date(
+        historyCalendarMonth.getFullYear(),
+        historyCalendarMonth.getMonth(),
+        index + 1,
+      ),
+    ),
+  ];
+  const calendarMonthTitle = new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(historyCalendarMonth);
+  const matchingBookings = searchedBookingName
+    ? bookingState.bookings
+      .filter((booking) => booking.nome.toLocaleLowerCase('pt-BR')
+        .includes(searchedBookingName.toLocaleLowerCase('pt-BR')))
+      .sort((first, second) => (
+        second.date.localeCompare(first.date)
+        || first.departure.localeCompare(second.departure)
+        || first.createdAt.localeCompare(second.createdAt)
+      ))
+    : [];
   const tripKindLabels = { weekly: 'Horário fixo', tour: 'Passeio', special: 'Data especial' };
   const isWhatsAppConnected = Boolean(normalizeWhatsAppNumber(client.whatsappNumber));
 
@@ -1012,152 +1157,75 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <Link className="management-nav__dashboard" to="/gerenciamento/dashboard">
               Dashboard
             </Link>
+            {/*
             <Link className="management-nav__client" to={`/${client.slug}`}>
               Visualizar
             </Link>
+            */}
             <AccountMenu name={client.name} onSignOut={handleLogout} />
           </nav>
         </div>
       </header>
 
       <main className="container management-page">
-        <section className="management-card management-card--compact-heading">
-          <div className="section-head">
-            <SectionHeading
-              label="Mercado Pago"
-              info="Conecte a conta Mercado Pago que receberá as reservas deste cliente."
-            >
-              Mercado Pago
-            </SectionHeading>
-          </div>
-          {mercadoPagoState.loading ? (
-            <p>Verificando conexão...</p>
-          ) : mercadoPagoState.error ? (
-            <ManagementError message={`Não foi possível verificar a conta: ${mercadoPagoState.error}`} />
-          ) : mercadoPagoState.connected ? (
-            <p className="management-payment-status management-payment-status--connected" role="status">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m5 12 4 4L19 6" />
-              </svg>
-              <span>Conectado</span>
-            </p>
-          ) : (
-            <>
-              <p className="management-payment-status management-payment-status--disconnected" role="status">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="m6 6 12 12M18 6 6 18" />
-                </svg>
-                <span>Não conectado</span>
-              </p>
-              <p>As reservas pagas ficam desativadas até a conexão.</p>
-            </>
-          )}
-          <div className="management-card__actions">
-            <button
-              className="button button--primary"
-              type="button"
-              onClick={connectMercadoPago}
-              disabled={mercadoPagoState.loading}
-            >
-              {mercadoPagoState.connected ? 'Trocar conta Mercado Pago' : 'Conectar Mercado Pago'}
-            </button>
-          </div>
-        </section>
-
-        <section className="management-card management-card--compact-heading">
-          <div className="section-head">
-            <SectionHeading
-              label="Cor principal"
-              info="Escolha a cor dos botões e destaques na página pública do seu cliente."
-            >
-              Cor principal
-            </SectionHeading>
-          </div>
-          <div className="management-color-setting">
-            <label className="management-color-picker">
-              <span className="management-color-picker__control">
-                <input
-                  type="color"
-                  value={primaryColor}
-                  aria-label="Cor principal da página do cliente"
-                  disabled={primaryColorState.saving}
-                  onChange={(event) => setPrimaryColor(event.target.value)}
-                />
-                <output>{primaryColor.toUpperCase()}</output>
-              </span>
-            </label>
-          </div>
-          <div className="management-card__actions">
-            <button
-              className="button button--primary"
-              type="button"
-              onClick={handleSavePrimaryColor}
-              disabled={primaryColorState.saving}
-            >
-              {primaryColorState.saving ? 'Salvando...' : 'Salvar cor'}
-            </button>
-          </div>
-          {primaryColorState.error && (
-            <ManagementError message={primaryColorState.error} />
-          )}
-          {primaryColorState.message && (
-            <p className="management-success" role="status">{primaryColorState.message}</p>
-          )}
-        </section>
-
-        <section className="management-card management-card--compact-heading">
-          <div className="section-head">
-            <SectionHeading
-              label="WhatsApp"
-              info="Adicione um número para os clientes entrarem em contato com a empresa."
-            >
-              WhatsApp
-            </SectionHeading>
-          </div>
-          <p
-            className={`management-payment-status management-payment-status--${isWhatsAppConnected ? 'connected' : 'disconnected'}`}
-            role="status"
+        <section className="management-settings-grid" aria-label="Configurações e visualização">
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openSettingsDialog('mercado-pago')}
           >
-            {isWhatsAppConnected ? (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m5 12 4 4L19 6" />
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path d="M3 10h18M7 15h3" />
               </svg>
+            </span>
+            <span className="management-shortcut__title">Mercado Pago</span>
+            {mercadoPagoState.loading ? (
+              <span>Verificando...</span>
+            ) : mercadoPagoState.error ? (
+              <span>Não foi possível verificar</span>
             ) : (
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m6 6 12 12M18 6 6 18" />
-              </svg>
+              <ConnectionStatus connected={mercadoPagoState.connected} />
             )}
-            <span>{isWhatsAppConnected ? 'Conectado' : 'Não conectado'}</span>
-          </p>
-          <div className="management-whatsapp-setting">
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              aria-label="Número de WhatsApp da empresa"
-              value={whatsappNumber}
-              placeholder="(11) 99999-9999"
-              disabled={whatsappState.saving}
-              onChange={(event) => {
-                setWhatsAppNumber(event.target.value);
-                setWhatsAppState({ saving: false, error: '', message: '' });
-              }}
-            />
-          </div>
-          <div className="management-card__actions">
-            <button
-              className="button button--primary"
-              type="button"
-              onClick={handleSaveWhatsAppNumber}
-              disabled={whatsappState.saving}
-            >
-              {whatsappState.saving ? 'Salvando...' : 'Salvar WhatsApp'}
-            </button>
-          </div>
-          {whatsappState.error && <ManagementError message={whatsappState.error} />}
-          {whatsappState.message && (
-            <p className="management-success" role="status">{whatsappState.message}</p>
-          )}
+          </button>
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openSettingsDialog('primary-color')}
+          >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="8" fill={primaryColor} />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Cor</span>
+            <span>{primaryColor.toUpperCase()}</span>
+          </button>
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openSettingsDialog('whatsapp')}
+          >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z" />
+                <path d="M9 8.5c.5 2.5 2 4 4.5 4.5" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">WhatsApp</span>
+            <ConnectionStatus connected={isWhatsAppConnected} />
+          </button>
+          <Link className="management-shortcut" to={`/${client.slug}`}>
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Visualizar</span>
+            <span>Abrir página do cliente</span>
+          </Link>
         </section>
 
         <nav className="management-shortcuts" aria-label="Seções do gerenciamento">
@@ -1181,7 +1249,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           <button
             className="management-shortcut"
             type="button"
-            onClick={() => setDialog({ mode: 'bookings' })}
+            onClick={() => openBookingHistory('trip')}
             disabled={Boolean(bookingState.error)}
           >
             <span className="management-shortcut__icon" aria-hidden="true">
@@ -1194,6 +1262,24 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <span>{bookingState.bookings.length} reservas · consultar passageiros</span>
             <span className="management-shortcut__action">
               Ver reservas <span aria-hidden="true">→</span>
+            </span>
+          </button>
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openBookingHistory('name')}
+            disabled={Boolean(bookingState.error)}
+          >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <circle cx="10.8" cy="10.8" r="6.8" />
+                <path d="m16 16 4.5 4.5" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Pesquisar</span>
+            <span>Consultar passagens pelo nome</span>
+            <span className="management-shortcut__action">
+              Pesquisar <span aria-hidden="true">→</span>
             </span>
           </button>
           <button
@@ -1226,15 +1312,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             </span>
             <span className="management-shortcut__title">Dashboard</span>
           </Link>
-          <Link className="management-shortcut" to={`/${client.slug}`}>
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z" />
-                <circle cx="12" cy="12" r="2.5" />
-              </svg>
-            </span>
-            <span className="management-shortcut__title">Visualizar</span>
-          </Link>
         </nav>
 
         {error && <ManagementError message={error} />}
@@ -1248,13 +1325,13 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       </main>
 
       <dialog
-        className="booking-dialog management-dialog"
+        className="booking-dialog booking-dialog--closable management-dialog"
         ref={dialogRef}
         onCancel={(event) => {
           event.preventDefault();
-          setDialog(null);
+          closeManagementDialog();
         }}
-        onClose={() => setDialog(null)}
+        onClose={closeManagementDialog}
       >
         {dialog && (
           <>
@@ -1275,8 +1352,16 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           ? 'Consulte os barcos cadastrados ou adicione uma embarcação.'
                           : dialog.mode === 'category'
                             ? 'Gerencie este tipo de viagem, incluindo a imagem exibida ao cliente.'
+                            : dialog.mode === 'mercado-pago'
+                              ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente.'
+                              : dialog.mode === 'primary-color'
+                                ? 'Escolha a cor dos botões e destaques na página pública do cliente.'
+                                : dialog.mode === 'whatsapp'
+                                  ? 'Configure o número de WhatsApp exibido para os clientes.'
                             : dialog.mode === 'bookings'
-                          ? 'Consulte passageiros, contatos e o status de pagamento de cada reserva.'
+                          ? 'Navegue pelas datas, lugares das viagens e pagamentos, ou pesquise pelo nome do comprador.'
+                            : dialog.mode === 'manual-seat'
+                              ? 'Confirme o pagamento de uma passagem neste lugar. Nome e tipo de pagamento são opcionais.'
                           : dialog.mode === 'registration'
                             ? 'Escolha o cadastro que deseja gerenciar.'
                             : dialog.mode === 'expenses'
@@ -1295,16 +1380,23 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   {dialog.mode === 'list' && dialogSection.title}
                   {dialog.mode === 'expense-add' && 'Adicionar gasto'}
                   {dialog.mode === 'expense-list' && 'Gastos cadastrados'}
-                  {dialog.mode === 'bookings' && 'Reservas por viagem'}
+                  {dialog.mode === 'mercado-pago' && 'Mercado Pago'}
+                  {dialog.mode === 'primary-color' && 'Cor principal'}
+                  {dialog.mode === 'whatsapp' && 'WhatsApp'}
+                  {dialog.mode === 'bookings' && 'Histórico de viagens'}
+                  {dialog.mode === 'manual-seat'
+                    && `Confirmar pagamento do lugar ${String(dialog.seatNumber).padStart(2, '0')}`}
                 </SectionHeading>
               </div>
               <button
                 className="booking-dialog__close"
                 type="button"
                 aria-label="Fechar diálogo"
-                onClick={() => setDialog(null)}
+                onClick={closeManagementDialog}
               >
-                ×
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
               </button>
             </div>
 
@@ -1553,48 +1645,444 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                     Consultar gastos ({expenseState.expenses.length})
                   </button>
                 </div>
+              </>
+            ) : dialog.mode === 'mercado-pago' ? (
+              <>
+                {mercadoPagoState.loading ? (
+                  <p className="management-empty" role="status">Verificando conexão...</p>
+                ) : mercadoPagoState.error ? (
+                  <ManagementError message={`Não foi possível verificar a conta: ${mercadoPagoState.error}`} />
+                ) : mercadoPagoState.connected ? (
+                  <p className="management-payment-status management-payment-status--connected" role="status">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m5 12 4 4L19 6" />
+                    </svg>
+                    <span>Conectado</span>
+                  </p>
+                ) : (
+                  <>
+                    <p className="management-payment-status management-payment-status--disconnected" role="status">
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="m6 6 12 12M18 6 6 18" />
+                      </svg>
+                      <span>Não conectado</span>
+                    </p>
+                    <p>As reservas pagas ficam desativadas até a conexão.</p>
+                  </>
+                )}
                 <div className="dialog-actions">
-                  <button className="button button--secondary" type="button" onClick={() => setDialog(null)}>
-                    Fechar
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={connectMercadoPago}
+                    disabled={mercadoPagoState.loading}
+                  >
+                    {mercadoPagoState.connected ? 'Trocar conta Mercado Pago' : 'Conectar Mercado Pago'}
                   </button>
                 </div>
+              </>
+            ) : dialog.mode === 'primary-color' ? (
+              <>
+                <div className="management-color-setting">
+                  <label className="management-color-picker">
+                    <span className="management-color-picker__control">
+                      <input
+                        type="color"
+                        value={primaryColor}
+                        aria-label="Cor principal da página do cliente"
+                        disabled={primaryColorState.saving}
+                        onChange={(event) => setPrimaryColor(event.target.value)}
+                      />
+                      <output>{primaryColor.toUpperCase()}</output>
+                    </span>
+                  </label>
+                </div>
+                <div className="dialog-actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={handleSavePrimaryColor}
+                    disabled={primaryColorState.saving}
+                  >
+                    {primaryColorState.saving ? 'Salvando...' : 'Salvar cor'}
+                  </button>
+                </div>
+                {primaryColorState.error && (
+                  <ManagementError message={primaryColorState.error} />
+                )}
+                {primaryColorState.message && (
+                  <p className="management-success" role="status">{primaryColorState.message}</p>
+                )}
+              </>
+            ) : dialog.mode === 'whatsapp' ? (
+              <>
+                <p
+                  className={`management-payment-status management-payment-status--${isWhatsAppConnected ? 'connected' : 'disconnected'}`}
+                  role="status"
+                >
+                  {isWhatsAppConnected ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m5 12 4 4L19 6" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="m6 6 12 12M18 6 6 18" />
+                    </svg>
+                  )}
+                  <span>{isWhatsAppConnected ? 'Conectado' : 'Não conectado'}</span>
+                </p>
+                <div className="management-whatsapp-setting">
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    aria-label="Número de WhatsApp da empresa"
+                    value={whatsappNumber}
+                    placeholder="(11) 99999-9999"
+                    disabled={whatsappState.saving}
+                    onChange={(event) => {
+                      setWhatsAppNumber(event.target.value);
+                      setWhatsAppState({ saving: false, error: '', message: '' });
+                    }}
+                  />
+                </div>
+                <div className="dialog-actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={handleSaveWhatsAppNumber}
+                    disabled={whatsappState.saving}
+                  >
+                    {whatsappState.saving ? 'Salvando...' : 'Salvar WhatsApp'}
+                  </button>
+                </div>
+                {whatsappState.error && <ManagementError message={whatsappState.error} />}
+                {whatsappState.message && (
+                  <p className="management-success" role="status">{whatsappState.message}</p>
+                )}
               </>
             ) : dialog.mode === 'bookings' ? (
               <>
                 {bookingState.error ? (
                   <ManagementError message={`Não foi possível carregar as reservas: ${bookingState.error}`} />
-                ) : bookingsByTrip.length === 0 ? (
-                  <p className="management-empty">Nenhuma reserva registrada ainda.</p>
                 ) : (
-                  <div className="management-trip-list">
-                    {bookingsByTrip.map((trip) => (
-                      <article className="management-saved-trip" key={trip.key}>
-                        <strong>{trip.route} · {formatTripTime(trip.departure)}</strong>
-                        <span>
-                          {formatBookingDate(trip.date)} · {tripKindLabels[trip.kind] ?? trip.kind}
-                        </span>
-                        {trip.bookings.map((booking) => (
-                          <div className="management-booking-customer" key={booking.id}>
-                            <strong>{booking.nome} · {booking.passageiros} passageiro(s)</strong>
-                            <span>{paymentStatusLabels[booking.paymentStatus] ?? booking.paymentStatus}</span>
-                            <span>Telefone: {formatBrazilianPhone(booking.telefone)}</span>
-                            {booking.observacao && <span>Observação: {booking.observacao}</span>}
+                  <>
+                    {(bookingState.loading || state.loading) && (
+                      <p className="management-empty" role="status">
+                        Carregando viagens e reservas...
+                      </p>
+                    )}
+                    {historyMode === 'trip' && (historyDate || selectedHistoryTripKey) && (
+                      <button
+                        className="button button--secondary management-history-back"
+                        type="button"
+                        onClick={goBackInHistory}
+                      >
+                        {selectedHistoryTripKey ? 'Voltar às viagens' : 'Voltar ao calendário'}
+                      </button>
+                    )}
+
+                    {historyMode === 'name' && (
+                      <form
+                        className="management-trip-history__controls management-trip-history__controls--stacked"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          setSearchedBookingName(bookingNameSearch.trim());
+                        }}
+                      >
+                        <label>
+                          Pesquisar por nome
+                          <input
+                            type="search"
+                            value={bookingNameSearch}
+                            placeholder="Nome de quem comprou"
+                            onChange={(event) => setBookingNameSearch(event.target.value)}
+                          />
+                        </label>
+                        <button className="button button--primary" type="submit">
+                          Buscar
+                        </button>
+                      </form>
+                    )}
+                    {historyMode === 'name' && searchedBookingName && (
+                      <section className="management-history-search">
+                        <h3>Passagens encontradas</h3>
+                        {matchingBookings.length === 0 ? (
+                          <p className="management-empty">Nenhuma reserva encontrada com esse nome.</p>
+                        ) : (
+                          <div className="management-trip-list">
+                            {matchingBookings.map((booking) => (
+                              <article className="management-saved-trip" key={booking.id}>
+                                <strong>{booking.nome.trim() || 'Nome não informado'} · {booking.passageiros} passagem(ns)</strong>
+                                <span>
+                                  {formatBookingDate(booking.date)} · {booking.route} · {formatTripTime(booking.departure)}
+                                </span>
+                                <span>{paymentStatusLabels[booking.paymentStatus] ?? booking.paymentStatus}</span>
+                                <span>
+                                  Pagamento: {paymentTypeLabels[booking.paymentType ?? 'not_reported']}
+                                </span>
+                                <span>
+                                  Lugares: {booking.seats.length
+                                    ? booking.seats.map((seat) => String(seat.seatNumber).padStart(2, '0')).join(', ')
+                                    : 'não registrados'}
+                                </span>
+                              </article>
+                            ))}
                           </div>
-                        ))}
-                      </article>
-                    ))}
-                  </div>
+                        )}
+                      </section>
+                    )}
+
+                    {historyMode === 'trip' && !historyDate && !selectedHistoryTrip && (
+                      <section className="management-history-date">
+                        <div className="management-history-date__heading">
+                        </div>
+                        <div className="date-picker">
+                          <div className="calendar-header">
+                            <button
+                              className="calendar-nav"
+                              type="button"
+                              aria-label="Mês anterior"
+                              onClick={() => setHistoryCalendarMonth(
+                                new Date(
+                                  historyCalendarMonth.getFullYear(),
+                                  historyCalendarMonth.getMonth() - 1,
+                                  1,
+                                ),
+                              )}
+                            >
+                              ‹
+                            </button>
+                            <strong>{calendarMonthTitle}</strong>
+                            <button
+                              className="calendar-nav"
+                              type="button"
+                              aria-label="Próximo mês"
+                              onClick={() => setHistoryCalendarMonth(
+                                new Date(
+                                  historyCalendarMonth.getFullYear(),
+                                  historyCalendarMonth.getMonth() + 1,
+                                  1,
+                                ),
+                              )}
+                            >
+                              ›
+                            </button>
+                          </div>
+                          <div className="calendar-grid" role="group" aria-label={calendarMonthTitle}>
+                            {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((weekday, index) => (
+                              <span className="calendar-weekday" key={`${weekday}-${index}`}>
+                                {weekday}
+                              </span>
+                            ))}
+                            {calendarDays.map((date, index) => {
+                              if (!date) {
+                                return <span className="calendar-day calendar-day--empty" key={`empty-${index}`} />;
+                              }
+
+                              const dateValue = toDateInputValue(date);
+                              const isSelected = dateValue === historyDate;
+                              const isToday = dateValue === today;
+                              return (
+                                <button
+                                  className={`calendar-day${isSelected ? ' calendar-day--selected' : ''}${isToday ? ' calendar-day--today' : ''}`}
+                                  key={dateValue}
+                                  type="button"
+                                  aria-label={formatBookingDate(dateValue)}
+                                  aria-pressed={isSelected}
+                                  aria-current={isToday ? 'date' : undefined}
+                                  onClick={() => {
+                                    setHistoryDate(dateValue);
+                                    setSelectedHistoryTripKey('');
+                                  }}
+                                >
+                                  {date.getDate()}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </section>
+                    )}
+
+                    {historyMode === 'trip' && historyDate && !selectedHistoryTrip && (
+                      <section className="management-history-date">
+                        <div className="management-history-date__heading">
+                          <h3>{formatBookingDate(historyDate)}</h3>
+                          <span>{historyDate < today ? 'Histórico registrado' : 'Viagens programadas'}</span>
+                        </div>
+                        {historyTrips.length === 0 ? (
+                          <p className="management-empty">
+                            {historyDate < today
+                              ? 'Não há reservas registradas nesta data. O sistema não mantém um calendário separado de viagens realizadas.'
+                              : 'Nenhuma viagem está programada para esta data.'}
+                          </p>
+                        ) : (
+                          <div className="management-trip-list">
+                            {historyTrips.map((trip) => {
+                              const layout = getSeatLayout(trip);
+                              const paidPassengers = trip.bookings
+                                .filter((booking) => booking.paymentStatus === 'paid')
+                                .reduce((total, booking) => total + booking.passageiros, 0);
+                              return (
+                                <article className="management-saved-trip" key={trip.key}>
+                                  <strong>
+                                    {trip.route} · {formatTripTime(trip.departure)}
+                                    {trip.boatName ? ` · ${trip.boatName}` : ''}
+                                  </strong>
+                                  <span>
+                                    {tripKindLabels[trip.kind] ?? trip.kind}
+                                    {' · '}{paidPassengers} passagem(ns) paga(s)
+                                    {' · '}{layout.occupiedCount} lugar(es) indisponível(is)
+                                    {' · '}{layout.capacity === null
+                                      ? 'capacidade não registrada'
+                                      : `${layout.capacity} lugar(es)`}
+                                  </span>
+                                  <button
+                                    className="button button--secondary"
+                                    type="button"
+                                    aria-pressed={selectedHistoryTripKey === trip.key}
+                                    onClick={() => setSelectedHistoryTripKey(trip.key)}
+                                  >
+                                    {selectedHistoryTripKey === trip.key ? 'Viagem selecionada' : 'Ver lugares'}
+                                  </button>
+                                </article>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </section>
+                    )}
+
+                    {historyMode === 'trip' && selectedHistoryTrip && selectedTripSeatLayout && (
+                      <section className="management-seat-board" ref={seatBoardRef}>
+                        <div className="management-seat-board__heading">
+                          <div>
+                            <h3>
+                              {selectedHistoryTrip.route}
+                              {selectedHistoryTrip.boatName ? ` · ${selectedHistoryTrip.boatName}` : ''}
+                            </h3>
+                            <p>
+                              {formatBookingDate(historyDate)} · {formatTripTime(selectedHistoryTrip.departure)}
+                              {selectedTripSeatLayout.capacity === null
+                                ? ` · ${selectedTripSeatLayout.occupiedCount} lugar(es) ocupado(s); capacidade não informada`
+                                : ` · ${selectedTripSeatLayout.occupiedCount} de ${selectedTripSeatLayout.capacity} lugares indisponíveis`}
+                            </p>
+                          </div>
+                        </div>
+                        {selectedTripSeatLayout.hasUnknownCapacity && (
+                          <p className="management-seat-board__notice" role="status">
+                            A capacidade histórica não está disponível. São exibidos somente os lugares ocupados; não é possível registrar novos lugares nesta viagem.
+                          </p>
+                        )}
+                        {selectedTripSeatLayout.exceedsCapacity && (
+                          <p className="management-seat-board__warning" role="alert">
+                            Há lugares atribuídos além da capacidade cadastrada. Revise as reservas e a capacidade da embarcação.
+                          </p>
+                        )}
+                        {selectedTripSeatLayout.rows.length === 0 ? (
+                          <p className="management-empty">
+                            A capacidade histórica não está registrada e não há lugares ocupados para exibir.
+                          </p>
+                        ) : (
+                          <div className="boat-seat-hull">
+                            <div className="boat-seat-deck">
+                              {selectedTripSeatLayout.rows.map((row, rowIndex) => (
+                                <div
+                                  className="boat-seat-row"
+                                  key={`${selectedHistoryTrip.key}-${rowIndex}`}
+                                  style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
+                                >
+                                  {row.map((seat) => {
+                                    if (!seat.booking) {
+                                      return (
+                                        <button
+                                          className="boat-seat boat-seat--free"
+                                          type="button"
+                                          key={seat.number}
+                                          aria-label={`Lugar ${String(seat.number).padStart(2, '0')} livre. Confirmar pagamento.`}
+                                          onClick={() => {
+                                            setManualCustomerName('');
+                                            setManualPaymentType('');
+                                            setError('');
+                                            setDialog({
+                                              mode: 'manual-seat',
+                                              trip: selectedHistoryTrip,
+                                              seatNumber: seat.number,
+                                            });
+                                          }}
+                                        >
+                                          <strong>{String(seat.number).padStart(2, '0')}</strong>
+                                          <span>Livre</span>
+                                        </button>
+                                      );
+                                    }
+
+                                    const paid = seat.booking.paymentStatus === 'paid';
+                                    const seatName = paid
+                                      ? seat.booking.nome.trim() || 'Pago · nome não informado'
+                                      : paymentStatusLabels[seat.booking.paymentStatus]
+                                        ?? seat.booking.paymentStatus;
+                                    return (
+                                      <div
+                                        className={`boat-seat ${paid ? 'boat-seat--paid' : 'boat-seat--held'}`}
+                                        key={seat.number}
+                                        role="group"
+                                        aria-label={`Lugar ${String(seat.number).padStart(2, '0')}: ${seatName}`}
+                                      >
+                                        <strong>{String(seat.number).padStart(2, '0')}</strong>
+                                        <span>{seatName}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </section>
+                    )}
+                  </>
                 )}
+              </>
+            ) : dialog.mode === 'manual-seat' ? (
+              <form className="management-form" onSubmit={handleManualPaidSeatSubmit}>
+                <label>
+                  Nome (opcional)
+                  <input
+                    type="text"
+                    maxLength={180}
+                    value={manualCustomerName}
+                    onChange={(event) => setManualCustomerName(event.target.value)}
+                  />
+                </label>
+                <label>
+                  Tipo de pagamento (opcional)
+                  <select
+                    value={manualPaymentType}
+                    onChange={(event) => setManualPaymentType(event.target.value)}
+                  >
+                    <option value="">Não informado</option>
+                    <option value="pix">Pix</option>
+                    <option value="credit_card">Crédito</option>
+                    <option value="debit_card">Débito</option>
+                    <option value="cash">Dinheiro</option>
+                    <option value="other">Outros</option>
+                  </select>
+                </label>
                 <div className="dialog-actions">
-                  <button className="button button--secondary" type="button" onClick={() => setDialog(null)}>
-                    Fechar
+                  <button
+                    className="button button--primary"
+                    type="submit"
+                    disabled={isRecordingManualPayment}
+                  >
+                    {isRecordingManualPayment ? 'Confirmando...' : 'Confirmar como pago'}
                   </button>
                 </div>
-              </>
+              </form>
             ) : dialog.mode === 'expense-add' ? (
               <ExpenseForm
                 onSubmit={addExpense}
-                onCancel={() => setDialog(null)}
               />
             ) : dialog.mode === 'expense-list' ? (
               <>

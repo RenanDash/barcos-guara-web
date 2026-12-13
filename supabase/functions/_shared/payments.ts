@@ -82,16 +82,22 @@ export async function reconcilePayment(
 
   const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, booking.client_slug);
   const payment = await fetchMercadoPagoPayment(accessToken, paymentId);
+  const paymentType = payment.payment_type_id === "bank_transfer"
+    && payment.payment_method_id === "pix"
+    ? "pix"
+    : payment.payment_type_id === "credit_card" || payment.payment_type_id === "debit_card"
+      ? payment.payment_type_id
+      : null;
   const expectedPaymentMethod = booking.payment_method === "pix"
-    ? payment.payment_method_id === "pix" && payment.payment_type_id === "bank_transfer"
+    ? paymentType === "pix"
     : booking.payment_method === "credit_card"
-      && payment.payment_type_id !== undefined
-      && ["credit_card", "debit_card"].includes(payment.payment_type_id);
+      && ["credit_card", "debit_card"].includes(paymentType ?? "");
   if (
     String(payment.id) !== paymentId
     || payment.external_reference !== booking.id
     || payment.currency_id !== "BRL"
     || !expectedPaymentMethod
+    || !paymentType
     || String(payment.transaction_amount) !== String(Number(booking.payment_amount))
     || String(payment.collector_id) !== mpUserId
   ) {
@@ -104,6 +110,7 @@ export async function reconcilePayment(
     p_status: payment.status,
     p_amount: payment.transaction_amount,
     p_external_reference: payment.external_reference,
+    p_payment_type: paymentType,
   });
   if (settleError) throw new Error("Could not update the reservation payment status.");
 

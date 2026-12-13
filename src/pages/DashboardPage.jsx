@@ -8,12 +8,27 @@ import {
   getExpenses,
   getExpenseOccurrences,
 } from '../data/expenseStorage';
+import {
+  getMonthlySalesSummary,
+  getPaymentDateRange,
+  getPaymentSummary,
+} from '../data/bookingStorage';
 import demoReports from '../data/demoReports.json';
 
 const currency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
+
+const PAYMENT_TYPE_LABELS = {
+  pix: 'Pix',
+  credit_card: 'Crédito',
+  debit_card: 'Débito',
+  cash: 'Dinheiro',
+  other: 'Outros',
+  card_unknown: 'Cartão — tipo não identificado',
+  not_reported: 'Não informado',
+};
 
 function formatDate(date) {
   return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' })
@@ -38,10 +53,134 @@ function BreakdownChart({ items, maxValue, formatValue }) {
   );
 }
 
+function formatMonthLabel(month) {
+  const [year, monthNumber] = month.split('-').map(Number);
+  return new Intl.DateTimeFormat('pt-BR', {
+    month: 'short',
+    year: '2-digit',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, monthNumber - 1, 15)));
+}
+
+function MonthlySalesChart({ items, valueKey, maxValue, formatValue, barClassName }) {
+  return (
+    <div className="dashboard-bar-chart">
+      {items.map((item) => {
+        const value = item[valueKey];
+        const monthLabel = formatMonthLabel(item.month);
+        return (
+          <div
+            className="dashboard-bar-chart__group"
+            key={item.month}
+            title={`${monthLabel}: ${formatValue(value)}`}
+          >
+            <div className="dashboard-bar-chart__bars">
+              {value > 0 && (
+                <span
+                  className={`dashboard-bar ${barClassName}`}
+                  style={{ height: `${(value / maxValue) * 100}%` }}
+                />
+              )}
+            </div>
+            <span>{monthLabel}</span>
+            <small>{formatValue(value)}</small>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function MonthlySalesPanel({ client }) {
+  const [state, setState] = useState({ items: [], error: '', loading: true });
+
+  useEffect(() => {
+    let active = true;
+    getMonthlySalesSummary(client.slug)
+      .then((items) => {
+        if (active) setState({ items, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (active) setState({ items: [], error: error.message, loading: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug]);
+
+  const hasSales = state.items.some((item) => item.passengers > 0);
+  const totalPassengersWithoutAmount = state.items.reduce(
+    (total, item) => total + item.passengersWithoutAmount,
+    0,
+  );
+  const maxPassengers = Math.max(...state.items.map((item) => item.passengers), 1);
+  const maxRevenue = Math.max(...state.items.map((item) => item.revenue), 1);
+
+  return (
+    <section className="report-panel">
+      <div className="section-head">
+        <div>
+          <span className="report-real-label">DADOS REAIS</span>
+          <SectionHeading
+            label="Vendas mensais"
+            info="Reservas pagas agrupadas pelo mês em que foram criadas. O valor considera somente pagamentos registrados."
+          >
+            Vendas mensais
+          </SectionHeading>
+        </div>
+      </div>
+      <p className="dashboard-payment-report__period">
+        Últimos 12 meses · mês de criação da reserva
+      </p>
+      {state.error ? (
+        <ManagementError message={`Não foi possível carregar as vendas mensais: ${state.error}`} />
+      ) : state.loading ? (
+        <p className="dashboard-empty" role="status">Carregando vendas confirmadas...</p>
+      ) : !hasSales ? (
+        <p className="dashboard-empty">Nenhuma passagem paga nos últimos 12 meses.</p>
+      ) : (
+        <>
+          {totalPassengersWithoutAmount > 0 && (
+            <p className="dashboard-payment-report__period">
+              {totalPassengersWithoutAmount} passagem(ns) paga(s) sem valor registrado não entram no gráfico de dinheiro recebido.
+            </p>
+          )}
+          <div className="dashboard-payment-report__charts">
+            <section>
+              <h3>Passagens vendidas</h3>
+              <MonthlySalesChart
+                items={state.items}
+                valueKey="passengers"
+                maxValue={maxPassengers}
+                formatValue={(value) => `${value} passagens`}
+                barClassName="dashboard-bar--revenue"
+              />
+            </section>
+            <section>
+              <h3>Dinheiro recebido</h3>
+              <MonthlySalesChart
+                items={state.items}
+                valueKey="revenue"
+                maxValue={maxRevenue}
+                formatValue={currency.format}
+                barClassName="dashboard-bar--profit"
+              />
+            </section>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function DashboardReport({ client, report }) {
   const [startDate, setStartDate] = useState(report.daily[0].date);
   const [endDate, setEndDate] = useState(report.daily.at(-1).date);
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
+  const [paymentState, setPaymentState] = useState({ items: [], error: '', loading: true });
+  const [paymentDateRangeError, setPaymentDateRangeError] = useState('');
+  const [hasChosenPaymentDateRange, setHasChosenPaymentDateRange] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +196,46 @@ function DashboardReport({ client, report }) {
       active = false;
     };
   }, [client.slug]);
+
+  useEffect(() => {
+    let active = true;
+    getPaymentDateRange(client.slug)
+      .then(({ startDate: firstDate, endDate: lastDate }) => {
+        if (!active || hasChosenPaymentDateRange || !firstDate || !lastDate) return;
+        setStartDate(firstDate);
+        setEndDate(lastDate);
+      })
+      .catch((error) => {
+        if (active) setPaymentDateRangeError(error.message);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug, hasChosenPaymentDateRange]);
+
+  useEffect(() => {
+    let active = true;
+    if (!startDate || !endDate) {
+      setPaymentState({ items: [], error: '', loading: false });
+      return () => {
+        active = false;
+      };
+    }
+
+    setPaymentState((current) => ({ ...current, loading: true, error: '' }));
+    getPaymentSummary(client.slug, startDate, endDate)
+      .then((items) => {
+        if (active) setPaymentState({ items, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (active) setPaymentState({ items: [], error: error.message, loading: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug, startDate, endDate]);
   const filteredDays = useMemo(
     () => report.daily.filter((day) => day.date >= startDate && day.date <= endDate),
     [report.daily, startDate, endDate],
@@ -132,6 +311,17 @@ function DashboardReport({ client, report }) {
   const periodLabel = startDate && endDate
     ? `${formatDate(startDate)} a ${formatDate(endDate)}`
     : 'Selecione o período';
+  const paymentAmountItems = paymentState.items.map((item) => ({
+    label: PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType,
+    value: item.amount,
+    passengersWithoutAmount: item.passengersWithoutAmount,
+  }));
+  const paymentPassengerItems = paymentState.items.map((item) => ({
+    label: PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType,
+    value: item.passengers,
+  }));
+  const maxPaymentAmount = Math.max(...paymentAmountItems.map((item) => item.value), 0);
+  const maxPaymentPassengers = Math.max(...paymentPassengerItems.map((item) => item.value), 0);
 
   return (
     <div className="app-shell">
@@ -172,13 +362,12 @@ function DashboardReport({ client, report }) {
               Data inicial
               <input
                 type="date"
-                min={report.daily[0].date}
-                max={report.daily.at(-1).date}
                 value={startDate}
                 onChange={(event) => {
                   const nextStartDate = event.target.value;
+                  setHasChosenPaymentDateRange(true);
                   setStartDate(nextStartDate);
-                  if (nextStartDate > endDate) setEndDate(nextStartDate);
+                  if (nextStartDate && endDate && nextStartDate > endDate) setEndDate(nextStartDate);
                 }}
               />
             </label>
@@ -186,19 +375,69 @@ function DashboardReport({ client, report }) {
               Data final
               <input
                 type="date"
-                min={report.daily[0].date}
-                max={report.daily.at(-1).date}
                 value={endDate}
                 onChange={(event) => {
                   const nextEndDate = event.target.value;
+                  setHasChosenPaymentDateRange(true);
                   setEndDate(nextEndDate);
-                  if (nextEndDate < startDate) setStartDate(nextEndDate);
+                  if (nextEndDate && startDate && nextEndDate < startDate) setStartDate(nextEndDate);
                 }}
               />
             </label>
           </div>
           <p className="dashboard-period">Período: {periodLabel}</p>
+          {paymentDateRangeError && (
+            <ManagementError message={`Não foi possível definir o período dos pagamentos reais: ${paymentDateRangeError}`} />
+          )}
         </section>
+
+        <section className="report-panel dashboard-payment-report">
+          <div className="section-head">
+            <span className="report-real-label">DADOS REAIS</span>
+            <SectionHeading
+              label="Pagamentos por tipo"
+              info="Reservas pagas agrupadas pelo tipo de pagamento e filtradas pela data da viagem."
+            >
+              Pagamentos por tipo
+            </SectionHeading>
+          </div>
+          <p className="dashboard-payment-report__period">
+            Período pela data da viagem: {periodLabel}
+          </p>
+          {paymentState.error ? (
+            <ManagementError message={`Não foi possível carregar os pagamentos reais: ${paymentState.error}`} />
+          ) : paymentState.loading ? (
+            <p className="dashboard-empty" role="status">Carregando pagamentos confirmados...</p>
+          ) : paymentState.items.length === 0 ? (
+            <p className="dashboard-empty">Nenhum pagamento confirmado neste período.</p>
+          ) : (
+            <div className="dashboard-payment-report__charts">
+              <section>
+                <h3>Valor recebido</h3>
+                <BreakdownChart
+                  items={paymentAmountItems.map((item) => ({
+                    label: item.passengersWithoutAmount
+                      ? `${item.label} · ${item.passengersWithoutAmount} sem valor`
+                      : item.label,
+                    value: item.value,
+                  }))}
+                  maxValue={maxPaymentAmount}
+                  formatValue={currency.format}
+                />
+              </section>
+              <section>
+                <h3>Passagens pagas</h3>
+                <BreakdownChart
+                  items={paymentPassengerItems}
+                  maxValue={maxPaymentPassengers}
+                  formatValue={(value) => `${value} passagens`}
+                />
+              </section>
+            </div>
+          )}
+        </section>
+
+        <MonthlySalesPanel client={client} />
 
         <section className="report-metrics">
           <article className="report-metric report-metric--revenue">
@@ -428,6 +667,7 @@ function DashboardUnavailable({ client }) {
             Voltar ao gerenciamento
           </Link>
         </section>
+        <MonthlySalesPanel client={client} />
       </main>
       <BrandFooter />
     </div>
