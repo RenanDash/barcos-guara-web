@@ -20,6 +20,12 @@ import {
   parseCurrencyValue,
 } from '../data/inputMasks';
 import { createCheckoutRequestId } from '../data/checkoutRequestId';
+import { previewPromotion } from '../data/promotionStorage';
+import {
+  calculatePromotionDiscount,
+  isValidPromotionCode,
+  normalizePromotionCode,
+} from '../data/promotionRules';
 import { getPrimaryColorStyle } from '../data/primaryColor';
 import { formatSupabaseError, getCustomerSupabase } from '../data/supabase';
 import { getWhatsAppContactUrl } from '../data/whatsapp';
@@ -155,6 +161,13 @@ function ClientPage({ client, initialClientLoading = false }) {
   const [showBookingDetails, setShowBookingDetails] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
+  const [promotionCode, setPromotionCode] = useState('');
+  const [appliedPromotion, setAppliedPromotion] = useState(null);
+  const [promotionState, setPromotionState] = useState({
+    validating: false,
+    error: '',
+    message: '',
+  });
   const [customerIdentity, setCustomerIdentity] = useState({
     email: '',
     checking: true,
@@ -306,6 +319,9 @@ function ClientPage({ client, initialClientLoading = false }) {
     setSelectedRouteKey(pendingBooking.routeKey);
     setSelectedDate(pendingBooking.selectedDate);
     setSelectedTrip(trip ?? null);
+    setPromotionCode('');
+    setAppliedPromotion(null);
+    setPromotionState({ validating: false, error: '', message: '' });
     setBookingFormStep('details');
     setShowBookingDetails(false);
     setBookingError('');
@@ -480,6 +496,9 @@ function ClientPage({ client, initialClientLoading = false }) {
   const handleBookingStart = (routeKey) => {
     setSelectedRouteKey(routeKey);
     setSelectedDate('');
+    setPromotionCode('');
+    setAppliedPromotion(null);
+    setPromotionState({ validating: false, error: '', message: '' });
     setDialogStep('date');
   };
 
@@ -557,7 +576,17 @@ function ClientPage({ client, initialClientLoading = false }) {
   const tripUnitPrice = selectedTrip ? parseCurrencyValue(selectedTrip.price) : null;
   const estimatedTotal = tripUnitPrice === null
     ? null
-    : tripUnitPrice * Number(formData.passageiros);
+    : Math.round(tripUnitPrice * Number(formData.passageiros) * 100) / 100;
+  const promotionDiscount = appliedPromotion && estimatedTotal !== null
+    ? calculatePromotionDiscount(
+      estimatedTotal,
+      appliedPromotion.discountType,
+      Number(appliedPromotion.discountValue),
+    )
+    : 0;
+  const estimatedPayableTotal = estimatedTotal === null
+    ? null
+    : Math.max(0, estimatedTotal - promotionDiscount);
   const isSelectedTripDeparturePassed = Boolean(
     selectedTrip && isTripDeparturePassed(selectedDate, selectedTrip.departure, currentTime),
   );
@@ -583,6 +612,49 @@ function ClientPage({ client, initialClientLoading = false }) {
     && Boolean(formData.nome.trim())
     && Boolean(formData.telefone.trim())
     && isValidEmail(customerIdentity.email || formData.email);
+
+  const handleApplyPromotion = async () => {
+    setPromotionState({ validating: true, error: '', message: '' });
+    const code = normalizePromotionCode(promotionCode);
+
+    if (!isValidPromotionCode(code)) {
+      setPromotionState({
+        validating: false,
+        error: 'Informe um código com 4 letras seguidas de 2 números.',
+        message: '',
+      });
+      return;
+    }
+
+    if (estimatedTotal === null) {
+      setPromotionState({
+        validating: false,
+        error: 'Selecione uma viagem antes de aplicar o cupom.',
+        message: '',
+      });
+      return;
+    }
+
+    try {
+      const promotion = await previewPromotion(client.slug, code, estimatedTotal);
+      setAppliedPromotion(promotion);
+      setPromotionCode(promotion.code);
+      setPromotionState({
+        validating: false,
+        error: '',
+        message: 'Cupom aplicado à reserva.',
+      });
+    } catch (error) {
+      setAppliedPromotion(null);
+      setPromotionState({ validating: false, error: error.message, message: '' });
+    }
+  };
+
+  const handleRemovePromotion = () => {
+    setPromotionCode('');
+    setAppliedPromotion(null);
+    setPromotionState({ validating: false, error: '', message: '' });
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -631,7 +703,33 @@ function ClientPage({ client, initialClientLoading = false }) {
         email: bookingEmail,
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
+        promotionCode: appliedPromotion?.code ?? null,
+        ...(appliedPromotion && estimatedTotal !== null && estimatedPayableTotal !== null
+          ? {
+            promotionQuote: {
+              subtotal: estimatedTotal,
+              discount: promotionDiscount,
+              total: estimatedPayableTotal,
+            },
+          }
+          : {}),
       }, checkoutRequestIdRef.current, selectedPaymentMethod);
+      if (payment.status === 'promotion_changed') {
+        setAppliedPromotion((current) => current && ({
+          ...current,
+          discountType: payment.promotionDiscountType,
+          discountValue: Number(payment.promotionDiscountValue),
+        }));
+        setBookingFormStep('details');
+        setPromotionState({
+          validating: false,
+          error: '',
+          message: 'As condições do cupom mudaram. Confira o novo desconto e total antes de continuar.',
+        });
+        checkoutRequestIdRef.current = null;
+        return;
+      }
+
       const customerEmail = bookingEmail;
       const customerName = formData.nome.trim();
       const bookingSummary = {
@@ -640,6 +738,9 @@ function ClientPage({ client, initialClientLoading = false }) {
         departure: selectedTrip.departure,
         passengerCount: Number(formData.passageiros),
         unitPrice: tripUnitPrice,
+        promotionCode: payment.promotionCode ?? appliedPromotion?.code ?? null,
+        promotionDiscount: Number(payment.promotionDiscount ?? promotionDiscount),
+        subtotal: Number(payment.promotionSubtotal ?? estimatedTotal),
         total: Number(payment.amount),
       };
 
@@ -672,7 +773,9 @@ function ClientPage({ client, initialClientLoading = false }) {
       setPaymentState({
         payment: {
           ...payment,
-          paymentMethod: selectedPaymentMethod,
+          paymentMethod: payment.status === 'not_required'
+            ? null
+            : payment.paymentMethod ?? selectedPaymentMethod,
           customerEmail,
           customerName,
           bookingSummary,
@@ -704,10 +807,11 @@ function ClientPage({ client, initialClientLoading = false }) {
       passageiros: '1',
       observacao: '',
     }));
+    handleRemovePromotion();
     setSelectedPaymentMethod('pix');
     checkoutRequestIdRef.current = null;
   };
-  const paymentConfirmed = ['paid', 'approved'].includes(paymentState.payment?.status);
+  const paymentConfirmed = ['paid', 'approved', 'not_required'].includes(paymentState.payment?.status);
   const whatsappContactUrl = getWhatsAppContactUrl(client.whatsappNumber);
 
   return (
@@ -965,6 +1069,9 @@ function ClientPage({ client, initialClientLoading = false }) {
                       setSelectedTrip(trip);
                       setBookingFormStep('details');
                       setFormData((prev) => ({ ...prev, passageiros: '1' }));
+                      setPromotionCode('');
+                      setAppliedPromotion(null);
+                      setPromotionState({ validating: false, error: '', message: '' });
                       setShowBookingDetails(false);
                       setBookingError('');
                       setPaymentState({ payment: null, error: '', copied: false });
@@ -1017,7 +1124,9 @@ function ClientPage({ client, initialClientLoading = false }) {
               <h2>
                 {paymentState.payment
                   ? paymentConfirmed
-                    ? 'Pagamento confirmado'
+                    ? paymentState.payment.status === 'not_required'
+                      ? 'Reserva confirmada'
+                      : 'Pagamento confirmado'
                     : paymentState.payment.paymentMethod === 'credit_card'
                       ? 'Pagamento com cartão'
                       : 'Pagamento via Pix'
@@ -1029,7 +1138,9 @@ function ClientPage({ client, initialClientLoading = false }) {
                 <p aria-live="polite">
                   {bookingFormStep === 'details'
                     ? 'Etapa 1 de 2 · Dados do passageiro'
-                    : 'Etapa 2 de 2 · Forma de pagamento'}
+                    : estimatedPayableTotal === 0
+                      ? 'Etapa 2 de 2 · Confirmação'
+                      : 'Etapa 2 de 2 · Forma de pagamento'}
                 </p>
               )}
             </div>
@@ -1044,8 +1155,12 @@ function ClientPage({ client, initialClientLoading = false }) {
                           <path d="m5 12 4.5 4.5L19 7" />
                         </svg>
                       </span>
-                      <h3>Pagamento aprovado!</h3>
-                      <p>Sua reserva está confirmada.</p>
+                      <h3>{paymentState.payment.status === 'not_required' ? 'Reserva confirmada!' : 'Pagamento aprovado!'}</h3>
+                      <p>
+                        {paymentState.payment.status === 'not_required'
+                          ? 'O cupom cobriu o valor total. Nenhum pagamento é necessário.'
+                          : 'Sua reserva está confirmada.'}
+                      </p>
                     </div>
                     {isBookingSummary(paymentState.payment.bookingSummary) && (
                       <section
@@ -1081,12 +1196,34 @@ function ClientPage({ client, initialClientLoading = false }) {
                               <dd>{formatCurrencyValue(paymentState.payment.bookingSummary.unitPrice)}</dd>
                             </div>
                           )}
+                          {paymentState.payment.bookingSummary.promotionCode && (
+                            <>
+                              <div>
+                                <dt>Subtotal</dt>
+                                <dd>
+                                  {formatCurrencyValue(paymentState.payment.bookingSummary.subtotal)}
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>Cupom</dt>
+                                <dd>{paymentState.payment.bookingSummary.promotionCode}</dd>
+                              </div>
+                              <div>
+                                <dt>Desconto</dt>
+                                <dd>
+                                  -{formatCurrencyValue(paymentState.payment.bookingSummary.promotionDiscount)}
+                                </dd>
+                              </div>
+                            </>
+                          )}
                           <div>
                             <dt>Pagamento</dt>
                             <dd>
-                              {paymentState.payment.paymentMethod === 'credit_card'
-                                ? 'Cartão'
-                                : 'Pix'}
+                              {paymentState.payment.status === 'not_required'
+                                ? 'Não necessário'
+                                : paymentState.payment.paymentMethod === 'credit_card'
+                                  ? 'Cartão'
+                                  : 'Pix'}
                             </dd>
                           </div>
                         </dl>
@@ -1140,6 +1277,17 @@ function ClientPage({ client, initialClientLoading = false }) {
                       A vaga fica reservada até{' '}
                       {formatSaoPauloTime(new Date(paymentState.payment.expiresAt))}.
                     </p>
+                    {paymentState.payment.bookingSummary?.promotionCode && (
+                      <div className="promotion-coupon__summary" role="status">
+                        <strong>Cupom {paymentState.payment.bookingSummary.promotionCode}</strong>
+                        <span>
+                          Subtotal: {formatCurrencyValue(paymentState.payment.bookingSummary.subtotal)}
+                        </span>
+                        <span>
+                          Desconto: -{formatCurrencyValue(paymentState.payment.bookingSummary.promotionDiscount)}
+                        </span>
+                      </div>
+                    )}
                     {paymentState.payment.paymentMethod !== 'credit_card'
                       && paymentState.payment.qrCodeBase64 && (
                         <img
@@ -1212,7 +1360,16 @@ function ClientPage({ client, initialClientLoading = false }) {
                 <p><strong>Horário:</strong> {formatTripTime(selectedTrip.departure)}</p>
                 <p><strong>Valor por passageiro:</strong> {formatCurrencyValue(selectedTrip.price)}</p>
                 {estimatedTotal !== null && (
-                  <p><strong>Total estimado:</strong> {formatCurrencyValue(estimatedTotal)}</p>
+                  <p><strong>Subtotal:</strong> {formatCurrencyValue(estimatedTotal)}</p>
+                )}
+                {appliedPromotion && (
+                  <>
+                    <p><strong>Cupom:</strong> {appliedPromotion.code}</p>
+                    <p><strong>Desconto:</strong> -{formatCurrencyValue(promotionDiscount)}</p>
+                  </>
+                )}
+                {estimatedPayableTotal !== null && (
+                  <p><strong>Total estimado:</strong> {formatCurrencyValue(estimatedPayableTotal)}</p>
                 )}
               </div>
             )}
@@ -1226,6 +1383,27 @@ function ClientPage({ client, initialClientLoading = false }) {
               )}
               {customerProfileStorageError && (
                 <p className="management-error" role="status">{customerProfileStorageError}</p>
+              )}
+              {appliedPromotion && (
+                <div className="promotion-coupon__summary" role="status">
+                  <strong>Cupom {appliedPromotion.code} aplicado</strong>
+                  {estimatedTotal !== null && (
+                    <span>Subtotal: {formatCurrencyValue(estimatedTotal)}</span>
+                  )}
+                  <span>Desconto: -{formatCurrencyValue(promotionDiscount)}</span>
+                  {estimatedPayableTotal !== null && (
+                    <span>Total: {formatCurrencyValue(estimatedPayableTotal)}</span>
+                  )}
+                  {bookingFormStep === 'details' && (
+                    <button
+                      className="promotion-coupon__remove"
+                      type="button"
+                      onClick={handleRemovePromotion}
+                    >
+                      Remover cupom
+                    </button>
+                  )}
+                </div>
               )}
               {bookingFormStep === 'details' ? (
                 <>
@@ -1344,6 +1522,50 @@ function ClientPage({ client, initialClientLoading = false }) {
                     </div>
                   </div>
 
+                  <div className="promotion-coupon">
+                    <label className="promotion-coupon__field">
+                      Cupom promocional
+                      <input
+                        type="text"
+                        autoCapitalize="characters"
+                        autoComplete="off"
+                        maxLength={6}
+                        value={promotionCode}
+                        placeholder="AMOR26"
+                        disabled={promotionState.validating}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            handleApplyPromotion();
+                          }
+                        }}
+                        onChange={(event) => {
+                          setPromotionCode(event.target.value.toUpperCase());
+                          setAppliedPromotion(null);
+                          setPromotionState({ validating: false, error: '', message: '' });
+                        }}
+                      />
+                    </label>
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      disabled={promotionState.validating || !promotionCode.trim()}
+                      onClick={handleApplyPromotion}
+                    >
+                      {promotionState.validating ? 'Verificando...' : 'Aplicar'}
+                    </button>
+                    {promotionState.error && (
+                      <p className="promotion-coupon__feedback management-error" role="alert">
+                        {promotionState.error}
+                      </p>
+                    )}
+                    {promotionState.message && (
+                      <p className="promotion-coupon__feedback management-success" role="status">
+                        {promotionState.message}
+                      </p>
+                    )}
+                  </div>
+
                   <label>
                     Observação
                     <textarea
@@ -1355,54 +1577,69 @@ function ClientPage({ client, initialClientLoading = false }) {
                   </label>
                 </>
               ) : (
-                <fieldset className="payment-method-options">
-                  <label className={`payment-method-option payment-method-option--card${selectedPaymentMethod === 'credit_card' ? ' payment-method-option--selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="credit_card"
-                      checked={selectedPaymentMethod === 'credit_card'}
-                      onChange={() => setSelectedPaymentMethod('credit_card')}
-                    />
-                    <span className="payment-method-option__icon-wrap" aria-hidden="true">
-                      <svg className="payment-method-option__icon" viewBox="0 0 24 24" fill="none">
-                        <rect x="3" y="5" width="18" height="14" rx="2" />
-                        <path d="M3 10h18M7 15h3" />
-                      </svg>
-                    </span>
-                    <span className="payment-method-option__copy">
-                      <strong>Cartão de crédito ou débito</strong>
-                      <small className="payment-method-option__hint">Checkout seguro</small>
-                    </span>
-                    {selectedPaymentMethod === 'credit_card' && (
-                      <span className="payment-method-option__details">
-                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                          <rect x="5" y="10" width="14" height="11" rx="2" />
-                          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
-                        </svg>
-                        <span>Você informará os dados do cartão no checkout seguro do Mercado Pago.</span>
-                      </span>
-                    )}
-                  </label>
-                  <label className={`payment-method-option payment-method-option--pix${selectedPaymentMethod === 'pix' ? ' payment-method-option--selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="pix"
-                      checked={selectedPaymentMethod === 'pix'}
-                      onChange={() => setSelectedPaymentMethod('pix')}
-                    />
-                    <span className="payment-method-option__icon-wrap" aria-hidden="true">
-                      <svg className="payment-method-option__icon payment-method-option__icon--pix" viewBox="0 0 24 24">
-                        <path d="M10.6 3.4a2 2 0 0 1 2.8 0L16 6l-4 4-4-4 2.6-2.6ZM20.6 10.6a2 2 0 0 1 0 2.8L18 16l-4-4 4-4 2.6 2.6ZM13.4 20.6a2 2 0 0 1-2.8 0L8 18l4-4 4 4-2.6 2.6ZM3.4 13.4a2 2 0 0 1 0-2.8L6 8l4 4-4 4-2.6-2.6Z" />
-                      </svg>
-                    </span>
-                    <span className="payment-method-option__copy">
-                      <strong>Pix</strong>
-                      <small className="payment-method-option__hint">Pagamento instantâneo</small>
-                    </span>
-                  </label>
-                </fieldset>
+                <>
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setBookingFormStep('details')}
+                  >
+                    Voltar para os dados e cupom
+                  </button>
+                  {estimatedPayableTotal === 0 ? (
+                    <p className="promotion-coupon__summary" role="status">
+                      O cupom cobre o total da reserva. Não será solicitado pagamento.
+                    </p>
+                  ) : (
+                    <fieldset className="payment-method-options">
+                      <label className={`payment-method-option payment-method-option--card${selectedPaymentMethod === 'credit_card' ? ' payment-method-option--selected' : ''}`}>
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value="credit_card"
+                          checked={selectedPaymentMethod === 'credit_card'}
+                          onChange={() => setSelectedPaymentMethod('credit_card')}
+                        />
+                        <span className="payment-method-option__icon-wrap" aria-hidden="true">
+                          <svg className="payment-method-option__icon" viewBox="0 0 24 24" fill="none">
+                            <rect x="3" y="5" width="18" height="14" rx="2" />
+                            <path d="M3 10h18M7 15h3" />
+                          </svg>
+                        </span>
+                        <span className="payment-method-option__copy">
+                          <strong>Cartão de crédito ou débito</strong>
+                          <small className="payment-method-option__hint">Checkout seguro</small>
+                        </span>
+                        {selectedPaymentMethod === 'credit_card' && (
+                          <span className="payment-method-option__details">
+                            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <rect x="5" y="10" width="14" height="11" rx="2" />
+                              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+                            </svg>
+                            <span>Você informará os dados do cartão no checkout seguro do Mercado Pago.</span>
+                          </span>
+                        )}
+                      </label>
+                      <label className={`payment-method-option payment-method-option--pix${selectedPaymentMethod === 'pix' ? ' payment-method-option--selected' : ''}`}>
+                        <input
+                          type="radio"
+                          name="paymentMethod"
+                          value="pix"
+                          checked={selectedPaymentMethod === 'pix'}
+                          onChange={() => setSelectedPaymentMethod('pix')}
+                        />
+                        <span className="payment-method-option__icon-wrap" aria-hidden="true">
+                          <svg className="payment-method-option__icon payment-method-option__icon--pix" viewBox="0 0 24 24">
+                            <path d="M10.6 3.4a2 2 0 0 1 2.8 0L16 6l-4 4-4-4 2.6-2.6ZM20.6 10.6a2 2 0 0 1 0 2.8L18 16l-4-4 4-4 2.6 2.6ZM13.4 20.6a2 2 0 0 1-2.8 0L8 18l4-4 4 4-2.6 2.6ZM3.4 13.4a2 2 0 0 1 0-2.8L6 8l4 4-4 4-2.6-2.6Z" />
+                          </svg>
+                        </span>
+                        <span className="payment-method-option__copy">
+                          <strong>Pix</strong>
+                          <small className="payment-method-option__hint">Pagamento instantâneo</small>
+                        </span>
+                      </label>
+                    </fieldset>
+                  )}
+                </>
               )}
 
               <div className={`dialog-actions${bookingFormStep === 'payment' ? ' dialog-actions--payment' : ' dialog-actions--booking-details'}`}>
@@ -1410,9 +1647,15 @@ function ClientPage({ client, initialClientLoading = false }) {
                   <button
                     type="submit"
                     className="button button--primary"
-                    disabled={!canContinueToPayment || isSelectedTripDeparturePassed}
+                    disabled={
+                      !canContinueToPayment
+                      || isSelectedTripDeparturePassed
+                      || promotionState.validating
+                    }
                   >
-                    Continuar para pagamento
+                    {estimatedPayableTotal === 0
+                      ? 'Continuar para confirmar'
+                      : 'Continuar para pagamento'}
                   </button>
                 ) : (
                   <button
@@ -1426,6 +1669,8 @@ function ClientPage({ client, initialClientLoading = false }) {
                   >
                     {isSubmittingBooking
                       ? 'Preparando pagamento...'
+                      : estimatedPayableTotal === 0
+                        ? 'Confirmar reserva sem pagamento'
                       : selectedPaymentMethod === 'credit_card'
                         ? 'Pagar com cartão'
                         : 'Gerar Pix'}

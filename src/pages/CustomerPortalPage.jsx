@@ -840,13 +840,26 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                               </time>
                             </div>
                             <span>{booking.passengers} passageiro(s)</span>
-                            <span>{paymentLabels[booking.payment_status] ?? booking.payment_status}</span>
+                            <span>
+                              {booking.payment_status === 'not_required' && booking.promotion_code_snapshot
+                                ? 'Cupom aplicado · sem cobrança'
+                                : paymentLabels[booking.payment_status] ?? booking.payment_status}
+                            </span>
                             {booking.payment_amount !== null && (
                               <span>
                                 Total: {new Intl.NumberFormat('pt-BR', {
                                   style: 'currency',
                                   currency: 'BRL',
                                 }).format(booking.payment_amount)}
+                              </span>
+                            )}
+                            {booking.promotion_code_snapshot && (
+                              <span>
+                                Cupom {booking.promotion_code_snapshot} · desconto{' '}
+                                {new Intl.NumberFormat('pt-BR', {
+                                  style: 'currency',
+                                  currency: 'BRL',
+                                }).format(booking.promotion_discount ?? 0)}
                               </span>
                             )}
                             {booking.payment_status === 'pending' && booking.payment_method === 'pix' && (

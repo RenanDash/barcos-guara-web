@@ -36,6 +36,9 @@ function paymentResponse(
     payment_amount: number;
     payment_expires_at: string;
     payment_status: string;
+    promotion_code_snapshot: string | null;
+    promotion_subtotal: number | null;
+    promotion_discount: number;
   },
   payment: MercadoPagoPayment,
 ) {
@@ -52,6 +55,9 @@ function paymentResponse(
     status: booking.payment_status,
     amount: booking.payment_amount,
     expiresAt: payment.date_of_expiration ?? booking.payment_expires_at,
+    promotionCode: booking.promotion_code_snapshot,
+    promotionSubtotal: booking.promotion_subtotal,
+    promotionDiscount: booking.promotion_discount,
     pixCopyPaste: transactionData?.qr_code ?? null,
     qrCodeBase64: transactionData?.qr_code_base64 ?? null,
   };
@@ -87,7 +93,6 @@ Deno.serve(async (request) => {
     const normalizedBooking = { ...booking, email: bookingEmail };
 
     const admin = createAdminClient();
-    const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, clientSlug);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const checkoutToken = crypto.randomUUID();
 
@@ -103,6 +108,19 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: holdError.message }, holdError.code === "P0001" ? 409 : 400);
     }
 
+    if (hold.status === "promotion_changed") {
+      return jsonResponse({
+        code: "PROMOTION_QUOTE_CHANGED",
+        status: hold.status,
+        amount: hold.amount,
+        promotionCode: hold.promotionCode,
+        promotionSubtotal: hold.promotionSubtotal,
+        promotionDiscount: hold.promotionDiscount,
+        promotionDiscountType: hold.promotionDiscountType,
+        promotionDiscountValue: hold.promotionDiscountValue,
+      }, 409);
+    }
+
     if (hold.status !== "pending") {
       return jsonResponse({
         bookingId: hold.id,
@@ -110,8 +128,29 @@ Deno.serve(async (request) => {
         status: hold.status,
         amount: hold.amount,
         expiresAt: hold.expiresAt,
-        paymentMethod,
+        paymentMethod: hold.paymentMethod,
+        promotionCode: hold.promotionCode,
+        promotionSubtotal: hold.promotionSubtotal,
+        promotionDiscount: hold.promotionDiscount,
       }, 200);
+    }
+
+    let accessToken: string;
+    let mpUserId: string;
+    try {
+      ({ accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, clientSlug));
+    } catch (error) {
+      if (!hold.providerPaymentId && !hold.providerPreferenceId) {
+        const { error: releaseError } = await admin
+          .from("bookings")
+          .update({ payment_status: "failed" })
+          .eq("id", bookingId)
+          .eq("payment_status", "pending");
+        if (releaseError) {
+          throw new Error("Não foi possível iniciar o pagamento nem liberar a reserva pendente.");
+        }
+      }
+      throw error;
     }
 
     if (paymentMethod === "credit_card") {
@@ -225,6 +264,9 @@ Deno.serve(async (request) => {
         amount: hold.amount,
         expiresAt: hold.expiresAt,
         paymentMethod,
+        promotionCode: hold.promotionCode,
+        promotionSubtotal: hold.promotionSubtotal,
+        promotionDiscount: hold.promotionDiscount,
         checkoutUrl: preference.init_point,
       });
     }
@@ -298,7 +340,7 @@ Deno.serve(async (request) => {
 
     const { data: savedBooking, error: bookingError } = await admin
       .from("bookings")
-      .select("id, checkout_token, payment_amount, payment_expires_at, payment_status")
+      .select("id, checkout_token, payment_amount, payment_expires_at, payment_status, promotion_code_snapshot, promotion_subtotal, promotion_discount")
       .eq("id", bookingId)
       .single();
     if (bookingError) throw new Error("Could not load the saved reservation.");

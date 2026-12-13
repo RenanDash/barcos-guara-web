@@ -31,14 +31,19 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
    [`supabase/migrations/20261213061650_recurring_expense_amount_adjustments.sql`](./supabase/migrations/20261213061650_recurring_expense_amount_adjustments.sql).
    O valor atual é preservado neste mês; o reajuste passa a valer no primeiro dia
    do mês seguinte e também é usado nas estimativas do dashboard.
-9. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
+9. Para habilitar promoções e cupons, execute
+   [`supabase/migrations/20261213130300_promotions.sql`](./supabase/migrations/20261213130300_promotions.sql).
+   Ela cria o cadastro seguro de promoções, registra o desconto nas reservas e
+   atualiza o cálculo do pagamento no servidor. O gerente pode limitar cada cupom
+   por dias, por quantidade de usos ou pelos dois critérios.
+10. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
    e cadastre o e-mail `teste@manager.barcos-guara.invalid` com uma senha temporária
    de pelo menos 12 caracteres. Depois execute
    [`supabase/seed-renanzinho.sql`](./supabase/seed-renanzinho.sql) no SQL Editor.
    O script cadastra o cliente Renanzinho, uma empresa, um barco, horários diários
    fictícios e vincula o gerente ao cliente. A rota e o preço são apenas para teste;
    substitua-os antes de aceitar reservas reais.
-10. Copie `.env.example` para `.env` e preencha:
+11. Copie `.env.example` para `.env` e preencha:
    - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
      (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
    - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para scripts locais de
@@ -154,14 +159,17 @@ mas isso não é uma passkey do site.
 O cliente pode pagar por Pix ou cartão (crédito ou débito) no Checkout Pro
 hospedado pelo Mercado Pago, conforme os meios habilitados para a conta. O site
 não recebe nem armazena dados do cartão. O total é
-calculado no banco pelo preço por passageiro, e a reserva só é confirmada após
-a aprovação verificada pelo Mercado Pago. O código não processa pagamentos até
+calculado no banco pelo preço por passageiro e pelo desconto de um cupom válido.
+Cupons que cobrem o total criam uma reserva sem cobrança. As reservas pagas só
+são confirmadas após a aprovação verificada pelo Mercado Pago. O código não processa pagamentos até
 que as migrações e funções abaixo sejam implantadas e as contas conectadas.
 
 1. A migração
    [`supabase/migrations/20261104000000_mercadopago_pix.sql`](./supabase/migrations/20261104000000_mercadopago_pix.sql)
    e a migração
    [`supabase/migrations/20261107000000_mercadopago_credit_card.sql`](./supabase/migrations/20261107000000_mercadopago_credit_card.sql)
+   e a migração de promoções
+   [`supabase/migrations/20261213130300_promotions.sql`](./supabase/migrations/20261213130300_promotions.sql)
    devem estar aplicadas ao projeto Supabase (veja a sequência acima). Se usar
    Supabase CLI, vincule o projeto e execute `supabase db push`; caso contrário,
    execute as migrações em ordem no SQL Editor depois do esquema inicial.
@@ -184,6 +192,8 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
 4. Implante as funções `mercadopago-oauth-start`,
    `mercadopago-oauth-callback`, `mercadopago-account-status`,
    `create-pix-payment`, `pix-payment-status` e `mercadopago-webhook`.
+   A versão de `create-pix-payment` deste repositório valida o cupom e recebe
+   do banco o total final; publique-a junto com a migração de promoções.
    Mantenha `verify_jwt = false` conforme `supabase/config.toml`; as funções
    validam a conta conectada, o estado OAuth, os dados da reserva ou o token de
    checkout conforme o endpoint.

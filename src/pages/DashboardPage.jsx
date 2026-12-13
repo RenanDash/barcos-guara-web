@@ -496,7 +496,6 @@ function DashboardPage({ client }) {
       <main className="container reports-page dashboard-page">
         <div className="reports-page__title">
           <div>
-            <span className="report-real-label">DADOS REAIS DO SUPABASE</span>
             <SectionHeading
               as="h1"
               label={`Dashboard de ${client.name}`}

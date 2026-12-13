@@ -13,13 +13,17 @@ async function getFunctionErrorMessage(error, functionName) {
     return `Não foi possível acessar a função ${functionName}. Confirme se ela está implantada no mesmo projeto Supabase configurado no site e se a implantação inclui as configurações CORS atuais.`;
   }
 
-  const response = error.context instanceof Response
-    ? await error.context.clone().json().catch(() => null)
-    : null;
+  const response = await getFunctionErrorPayload(error);
   if (response?.code === 'NOT_FOUND') {
     return `A função ${functionName} não foi encontrada no projeto Supabase configurado.`;
   }
   return response?.error ?? response?.message ?? formatSupabaseError(error);
+}
+
+async function getFunctionErrorPayload(error) {
+  return error.context instanceof Response
+    ? await error.context.clone().json().catch(() => null)
+    : null;
 }
 
 async function invokeFunction(name) {
@@ -52,7 +56,11 @@ export async function createMercadoPagoPayment(clientSlug, booking, checkoutRequ
     const { data, error } = await getSupabase().functions.invoke('create-pix-payment', {
       body: { clientSlug, booking, checkoutRequestId, paymentMethod },
     });
-    if (error) throw new Error(await getFunctionErrorMessage(error, 'create-pix-payment'));
+    if (error) {
+      const payload = await getFunctionErrorPayload(error);
+      if (payload?.code === 'PROMOTION_QUOTE_CHANGED') return payload;
+      throw new Error(await getFunctionErrorMessage(error, 'create-pix-payment'));
+    }
     return data;
   } catch (error) {
     throwInvokeError(error);

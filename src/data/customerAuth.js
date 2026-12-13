@@ -73,7 +73,7 @@ export async function getVerifiedCustomerBookings(clientSlug = '') {
 
   let bookingsQuery = getCustomerSupabase()
     .from('bookings')
-    .select('id, booking_number, client_slug, travel_date, route, departure, passengers, payment_status, payment_method, payment_amount, created_at')
+    .select('id, booking_number, client_slug, travel_date, route, departure, passengers, payment_status, payment_method, payment_amount, promotion_code_snapshot, promotion_subtotal, promotion_discount, created_at')
     .eq('customer_email', user.email.toLowerCase())
     .order('travel_date', { ascending: false })
     .order('departure');

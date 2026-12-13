@@ -4,6 +4,7 @@ import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
 import LoadingScreen from '../components/LoadingScreen';
+import PromotionManagement from '../components/PromotionManagement';
 import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
@@ -1688,6 +1689,20 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <span className="management-shortcut__title">WhatsApp</span>
             <ConnectionStatus connected={isWhatsAppConnected} />
           </button>
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openSettingsDialog('promotions')}
+          >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M4 7.5h16v9H4z" />
+                <path d="M8 7.5v-2h8v2M8 16.5v2h8v-2M9 10l6 4m0-4-6 4" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Promoções</span>
+            <span>Gerenciar cupons</span>
+          </button>
           <Link className="management-shortcut" to={`/${client.slug}`}>
             <span className="management-shortcut__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -1766,7 +1781,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       >
         {dialog && (
           <>
-            <div className={`management-dialog__header${['category', 'list'].includes(dialog.mode) ? ' management-dialog__header--category' : ''}`}>
+            <div className={`management-dialog__header${['category', 'list', 'promotions'].includes(dialog.mode) ? ' management-dialog__header--category' : ''}`}>
               <div className="section-head">
                 <SectionHeading
                   label="Descrição deste diálogo"
@@ -1793,6 +1808,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                 ? 'Escolha a cor dos botões e destaques na página pública do cliente.'
                                 : dialog.mode === 'whatsapp'
                                   ? 'Configure o número de WhatsApp exibido para os clientes.'
+                                      : dialog.mode === 'promotions'
+                                        ? 'Crie e controle cupons para as reservas desta empresa.'
                             : dialog.mode === 'bookings'
                           ? 'Navegue pelas datas, lugares das viagens e pagamentos, ou pesquise pelo nome do comprador.'
                             : dialog.mode === 'manual-seat'
@@ -1817,6 +1834,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   {dialog.mode === 'mercado-pago' && 'Mercado Pago'}
                   {dialog.mode === 'primary-color' && 'Cor principal'}
                   {dialog.mode === 'whatsapp' && 'WhatsApp'}
+                  {dialog.mode === 'promotions' && 'Promoções'}
                   {dialog.mode === 'bookings' && 'Histórico de viagens'}
                   {dialog.mode === 'manual-seat'
                     && `Confirmar pagamento do lugar ${String(dialog.seatNumber).padStart(2, '0')}`}
@@ -1837,7 +1855,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             {error && <ManagementError message={error} />}
             {message && <p className="management-success" role="status">{message}</p>}
 
-            {dialog.mode === 'registration' ? (
+            {dialog.mode === 'promotions' ? (
+              <PromotionManagement clientSlug={client.slug} />
+            ) : dialog.mode === 'registration' ? (
               <ManagementRegistrationOptions
                 onOpenBoats={() => setDialog({ mode: 'boats' })}
                 onOpenTrips={openTripRegistration}
@@ -2213,6 +2233,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                   <span>
                                     Pagamento: {paymentTypeLabels[booking.paymentType ?? 'not_reported']}
                                   </span>
+                                  {booking.promotionCode && (
+                                    <span>
+                                      Cupom {booking.promotionCode} · desconto {formatCurrencyValue(booking.promotionDiscount ?? 0)}
+                                    </span>
+                                  )}
                                   <span>
                                     Lugares: {booking.seats.length
                                       ? booking.seats.map((seat) => String(seat.seatNumber).padStart(2, '0')).join(', ')
