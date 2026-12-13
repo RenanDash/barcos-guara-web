@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMercadoPagoAccessToken } from "./mercadopago.ts";
 import { requiredEnv } from "./http.ts";
+import {
+  getMercadoPagoCollectorFeeAmount,
+  type MercadoPagoFeeDetail,
+} from "./mercadoPagoFee.ts";
 
 export interface MercadoPagoPayment {
   id: number | string;
@@ -13,6 +17,7 @@ export interface MercadoPagoPayment {
   payment_method_id: string;
   payment_type_id?: string;
   preference_id?: string | null;
+  fee_details?: MercadoPagoFeeDetail[] | null;
   date_of_expiration?: string;
   point_of_interaction?: {
     transaction_data?: {
@@ -188,6 +193,20 @@ export async function reconcilePayment(
     p_payment_type: paymentType,
   });
   if (settleError) throw new Error("Could not update the reservation payment status.");
+
+  if (payment.status === "approved" && settled) {
+    const feeAmount = getMercadoPagoCollectorFeeAmount(payment.fee_details);
+    if (feeAmount !== null) {
+      const { error: feeSaveError } = await admin
+        .from("bookings")
+        .update({ mercadopago_fee_amount: feeAmount })
+        .eq("id", booking.id)
+        .eq("client_slug", booking.client_slug)
+        .eq("provider_payment_id", paymentId)
+        .eq("payment_status", "paid");
+      if (feeSaveError) throw new Error("Could not save the Mercado Pago payment fee.");
+    }
+  }
 
   if (payment.status === "approved" || payment.status === "refunded") {
     await reconcileBookingCancellationRefunds(admin, booking.id, paymentId, accessToken);

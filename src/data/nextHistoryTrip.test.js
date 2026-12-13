@@ -63,3 +63,42 @@ test('finds a future trip from an active paid booking and returns null when none
     null,
   );
 });
+
+test('skips a cancelled departure when finding the next trip', () => {
+  const cancelledTrip = {
+    tripId: 'cancelled',
+    kind: 'weekly',
+    date: '2026-12-14',
+  };
+  const getScheduledTripsForDate = (_config, date) => {
+    if (date === '2026-12-14') {
+      return [{
+        tripId: 'cancelled',
+        kind: 'weekly',
+        route: 'A → B',
+        departure: '09:00',
+      }];
+    }
+    if (date === '2026-12-15') {
+      return [{
+        tripId: 'next',
+        kind: 'weekly',
+        route: 'A → C',
+        departure: '10:00',
+      }];
+    }
+    return [];
+  };
+
+  const trip = findNextHistoryTrip(
+    { special: [] },
+    [],
+    '2026-12-13',
+    new Date('2026-12-13T20:00:00.000Z'),
+    getScheduledTripsForDate,
+    [cancelledTrip],
+  );
+
+  assert.equal(trip.tripId, 'next');
+  assert.equal(trip.date, '2026-12-15');
+});

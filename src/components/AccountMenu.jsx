@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
-function AccountMenu({ name, onSignOut, onClose, wide = false, children }) {
+function AccountMenu({ name, onSignOut, onClose, wide = false, closeOnAction = false, children }) {
   const menuRef = useRef(null);
   const buttonRef = useRef(null);
   const menuId = useId();
@@ -60,6 +60,15 @@ function AccountMenu({ name, onSignOut, onClose, wide = false, children }) {
         <div
           className={`account-menu__options${wide ? ' account-menu__options--wide' : ''}`}
           id={menuId}
+          onClick={(event) => {
+            if (
+              closeOnAction
+              && event.target instanceof Element
+              && event.target.closest('.account-menu__action')
+            ) {
+              closeMenu();
+            }
+          }}
         >
           {children}
           <button

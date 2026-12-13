@@ -18,6 +18,9 @@ export function formatCancellationPolicy(policy) {
   }
 
   if (refundPercentage === 0) {
+    if (policy.configured === true) {
+      return 'Você pode cancelar até o horário do embarque. A regra vigente não prevê reembolso.';
+    }
     return 'Você pode cancelar até o horário do embarque. O reembolso padrão é R$ 0,00.';
   }
 
@@ -30,6 +33,14 @@ export function formatCancellationPolicy(policy) {
     : `Reembolso de ${refundPercentage}% para cancelamentos feitos até o embarque`;
 
   return `Você pode cancelar até o horário do embarque. ${refundRule}; depois desse prazo, sem reembolso.`;
+}
+
+export function formatCancellationPolicyNotice(policy) {
+  const formattedPolicy = formatCancellationPolicy(policy);
+  if (policy.configured === false) {
+    return `O gerente não configurou regras próprias. Aplica-se a regra padrão: ${formattedPolicy}`;
+  }
+  return formattedPolicy;
 }
 
 export function getCancellationStatusLabel(status) {

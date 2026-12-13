@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
@@ -8,9 +8,7 @@ import {
   getLocalData,
   importLocalData,
   signInManager,
-  signInManagerWithGoogle,
   signOutManager,
-  getManagerSlug,
 } from '../data/supabaseData';
 
 function LoginPage({ clients, managerSlug, onLogin }) {
@@ -19,24 +17,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-
-  useEffect(() => {
-    if (!new URLSearchParams(window.location.search).has('code')) return undefined;
-    let active = true;
-    getManagerSlug()
-      .then(async (slug) => {
-        if (!active || slug) return;
-        await signOutManager();
-        if (active) setError('Esta conta Google não está vinculada a um gerente. Entre com sua senha e vincule-a no gerenciamento.');
-      })
-      .catch((authError) => {
-        if (active) setError(`Não foi possível validar o acesso do gerente: ${authError.message}`);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   if (managerSlug && clients.some((client) => client.slug === managerSlug)) {
     return <Navigate to="/gerenciamento" replace />;
@@ -73,17 +53,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
       setError(loginError.message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setGoogleLoading(true);
-    try {
-      await signInManagerWithGoogle();
-    } catch (loginError) {
-      setError(loginError.message);
-      setGoogleLoading(false);
     }
   };
 
@@ -138,14 +107,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
 
             <button className="button button--primary" type="submit" disabled={loading}>
               {loading ? 'Conectando...' : 'Entrar'}
-            </button>
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading}
-            >
-              {googleLoading ? 'Conectando ao Google...' : 'Entrar com Google'}
             </button>
           </form>
         </section>

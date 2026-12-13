@@ -4,8 +4,8 @@ import BrandFooter from '../components/BrandFooter';
 import HomeBottomNav from '../components/HomeBottomNav';
 import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
-import homePromoImage from '../assets/home-promo.jpg';
-import passengerBoatImage from '../assets/passenger-boat.jpg';
+import homePromoImage from '../assets/home-promo.webp';
+import passengerBoatImage from '../assets/passenger-boat.webp';
 
 const salesWhatsapp = '447380668154';
 const salesMessage = encodeURIComponent(
@@ -14,7 +14,11 @@ const salesMessage = encodeURIComponent(
 
 function HomePage({ clients, clientsError = '' }) {
   const [activeTab, setActiveTab] = useState('home');
+  const [revealedPromotionImages, setRevealedPromotionImages] = useState({});
   const salesWhatsappUrl = `https://wa.me/${salesWhatsapp}?text=${salesMessage}`;
+  const revealPromotionImage = (imageKey) => {
+    setRevealedPromotionImages((current) => ({ ...current, [imageKey]: true }));
+  };
 
   return (
     <div className="app-shell app-shell--customer app-shell--home">
@@ -54,9 +58,11 @@ function HomePage({ clients, clientsError = '' }) {
               </div>
               <div className="operator-promotion__content">
                 <img
-                  className="operator-promotion__subtitle-image"
+                  className={`operator-promotion__subtitle-image${revealedPromotionImages.subtitle ? ' operator-promotion__image--revealed' : ''}`}
                   src={homePromoImage}
                   alt="Passageira usando o aplicativo para agendar uma viagem de barco"
+                  onLoad={() => revealPromotionImage('subtitle')}
+                  onError={() => revealPromotionImage('subtitle')}
                 />
                 <div className="operator-promotion__action">
                   <a
@@ -125,13 +131,12 @@ function HomePage({ clients, clientsError = '' }) {
               </div>
 
               <div className="operator-promotion__visual">
-                <div
-                  className="operator-promotion__image"
-                  role="img"
-                  aria-label="Barco de passageiros navegando no mar"
-                  style={{
-                    backgroundImage: `url("${passengerBoatImage}")`,
-                  }}
+                <img
+                  className={`operator-promotion__image${revealedPromotionImages.boat ? ' operator-promotion__image--revealed' : ''}`}
+                  src={passengerBoatImage}
+                  alt="Barco de passageiros navegando no mar"
+                  onLoad={() => revealPromotionImage('boat')}
+                  onError={() => revealPromotionImage('boat')}
                 />
                 <div className="operator-promotion__visual-tag">
                   <span aria-hidden="true" />

@@ -40,6 +40,29 @@ export async function getBookings(clientSlug) {
   }));
 }
 
+export async function getManagerCancelledTrips(clientSlug) {
+  const data = await fetchAllSupabaseRows(() => getSupabase()
+    .from('manager_trip_cancellations')
+    .select('id, trip_id, trip_kind, travel_date, route, departure, cancelled_at, reopened_trip_id, reopened_travel_date, reopened_departure, reopened_delay_hours')
+    .eq('client_slug', clientSlug)
+    .order('travel_date')
+    .order('departure'));
+
+  return data.map((cancellation) => ({
+    id: cancellation.id,
+    tripId: cancellation.trip_id,
+    kind: cancellation.trip_kind,
+    date: cancellation.travel_date,
+    route: cancellation.route,
+    departure: cancellation.departure,
+    cancelledAt: cancellation.cancelled_at,
+    reopenedTripId: cancellation.reopened_trip_id,
+    reopenedDate: cancellation.reopened_travel_date,
+    reopenedDeparture: cancellation.reopened_departure,
+    reopenedDelayHours: cancellation.reopened_delay_hours,
+  }));
+}
+
 export async function getMonthlySalesSummary(clientSlug) {
   const { monthKeys, startAt, endAt } = getMonthlySalesPeriod();
   const data = await fetchAllSupabaseRows(() => getSupabase()

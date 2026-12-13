@@ -8,7 +8,14 @@ function isActiveBooking(booking, now) {
     && new Date(booking.paymentExpiresAt).getTime() > now.getTime();
 }
 
-export function findNextHistoryTrip(config, bookings, today, now, getScheduledTripsForDate) {
+export function findNextHistoryTrip(
+  config,
+  bookings,
+  today,
+  now,
+  getScheduledTripsForDate,
+  cancelledTrips = [],
+) {
   if (!config) return null;
 
   const candidateDates = new Set();
@@ -36,7 +43,13 @@ export function findNextHistoryTrip(config, bookings, today, now, getScheduledTr
           && scheduledTrip.departure === trip.departure
         ));
         const hasActiveBooking = trip.bookings.some((booking) => isActiveBooking(booking, now));
+        const isCancelled = cancelledTrips.some((cancelledTrip) => (
+          cancelledTrip.tripId === trip.tripId
+          && cancelledTrip.kind === trip.kind
+          && cancelledTrip.date === trip.date
+        ));
         return (isScheduled || hasActiveBooking)
+          && !isCancelled
           && !isTripDeparturePassed(date, trip.departure, now);
       })
       .sort((first, second) => first.departure.localeCompare(second.departure));

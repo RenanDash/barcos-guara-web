@@ -24,6 +24,7 @@ import {
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
   summarizeUpcomingTrips,
+  sumMercadoPagoFeeCents,
 } from '../data/dashboardSummary';
 
 const currency = new Intl.NumberFormat('pt-BR', {
@@ -418,21 +419,27 @@ function DashboardPage({ client }) {
     ),
     [expenseState.expenses, previousRange.startDate, previousRange.endDate],
   );
-  const expenseTotal = sumExpenseCents(expenseOccurrences);
+  const mercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.current);
+  const previousMercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.previous);
+  const expenseTotal = sumExpenseCents(expenseOccurrences) + mercadoPagoFeeTotal;
   const recurringExpenseTotal = sumExpenseCents(
     expenseOccurrences.filter((expense) => expense.recurring),
   );
-  const previousExpenseTotal = sumExpenseCents(previousExpenseOccurrences);
+  const previousExpenseTotal = sumExpenseCents(previousExpenseOccurrences)
+    + previousMercadoPagoFeeTotal;
   const paymentSummary = summarizePaidPayments(paymentState.current);
   const previousPaymentSummary = summarizePaidPayments(paymentState.previous);
   const datedPaymentsByType = summarizePaymentsByType(paymentState.current);
   const paidTripsToRealize = summarizePaidTripsToRealize(paidTripsToRealizeState.bookings);
-  const expenseByCategory = EXPENSE_CATEGORIES.map((category) => ({
-    label: category.label,
-    value: sumExpenseCents(
+  const expenseByCategory = EXPENSE_CATEGORIES.map((category) => {
+    const recordedExpenses = sumExpenseCents(
       expenseOccurrences.filter((expense) => expense.category === category.value),
-    ),
-  })).filter((category) => category.value > 0);
+    );
+    return {
+      label: category.label,
+      value: recordedExpenses + (category.value === 'taxas' ? mercadoPagoFeeTotal : 0),
+    };
+  }).filter((category) => category.value > 0);
   const paidOperations = summarizePaidOperations(operationState.bookings);
   const bookingStatuses = summarizeBookingStatuses(operationState.bookings);
   const upcomingTrips = summarizeUpcomingTrips(operationState.upcoming);
@@ -470,9 +477,9 @@ function DashboardPage({ client }) {
     : paymentState.error
       ? 'Indisponível'
       : formatCents(paymentSummary.amountCents);
-  const expenseValue = expenseState.loading
+  const expenseValue = expenseState.loading || paymentState.loading
     ? 'Carregando'
-    : expenseState.error
+    : expenseState.error || paymentState.error
       ? 'Indisponível'
       : formatCents(expenseTotal);
   const resultValue = dataReady ? formatCents(netResult) : 'Indisponível';
@@ -589,21 +596,28 @@ function DashboardPage({ client }) {
             )}
           </article>
           <article className="report-metric report-metric--expenses">
-            <span>Despesas informadas</span>
+            <span>Despesas e taxas</span>
             <strong>{expenseValue}</strong>
             <small>
-              {expenseState.loading || expenseState.error
+              {expenseState.loading || paymentState.loading
                 ? 'Despesas do período'
+                : expenseState.error || paymentState.error
+                  ? 'Dados de despesas indisponíveis'
                 : `${formatCents(expenseTotal - recurringExpenseTotal)} pontuais · ${formatCents(recurringExpenseTotal)} recorrentes estimadas`}
             </small>
-            {!expenseState.loading && !expenseState.error && (
+            {!expenseState.loading && !expenseState.error
+              && !paymentState.loading && !paymentState.error && (
+              <small>{formatCents(mercadoPagoFeeTotal)} em taxas do Mercado Pago</small>
+            )}
+            {!expenseState.loading && !expenseState.error
+              && !paymentState.loading && !paymentState.error && (
               <small>{getComparisonLabel(expenseTotal, previousExpenseTotal)}</small>
             )}
           </article>
           <article className="report-metric report-metric--profit">
             <span>Resultado operacional estimado</span>
             <strong>{paymentState.loading || expenseState.loading ? 'Carregando' : resultValue}</strong>
-            <small>Não inclui custos que ainda não foram lançados, taxas ou impostos.</small>
+            <small>Não inclui outros custos que ainda não foram lançados ou impostos.</small>
           </article>
           <article className="report-metric report-metric--trips">
             <span>Passagens pagas</span>
@@ -701,7 +715,7 @@ function DashboardPage({ client }) {
             <div className="section-head">
               <SectionHeading
                 label="Despesas por categoria"
-                info="Despesas cadastradas no período; ocorrências recorrentes são estimativas mensais."
+                info="Despesas cadastradas no período e tarifas do Mercado Pago informadas para pagamentos aprovados; ocorrências recorrentes são estimativas mensais."
               >
                 Despesas por categoria
               </SectionHeading>
@@ -720,7 +734,7 @@ function DashboardPage({ client }) {
               />
             )}
             <p className="dashboard-chart-note">
-              Despesas recorrentes são projeções a partir dos lançamentos cadastrados.
+              A categoria Taxas inclui as tarifas do Mercado Pago informadas para pagamentos aprovados. Despesas recorrentes são projeções a partir dos lançamentos cadastrados.
             </p>
           </section>
 

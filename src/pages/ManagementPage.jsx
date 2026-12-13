@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
 import CancellationManagement from '../components/CancellationManagement';
@@ -17,11 +17,16 @@ import {
   getScheduleTypeImage,
   removeLegacyTripImages,
 } from '../data/scheduleTypeImages';
-import { formatTripTime } from '../data/scheduleTime';
+import { formatTripTime, isTripDeparturePassed } from '../data/scheduleTime';
 import {
   getBookings,
+  getManagerCancelledTrips,
   recordManagerPaidSeat,
 } from '../data/bookingStorage';
+import {
+  cancelManagerTripDeparture,
+  reopenManagerTripDeparture,
+} from '../data/cancellationStorage';
 import { getHistoryTrips, getSeatLayout } from '../data/bookingHistory';
 import { findNextHistoryTrip } from '../data/nextHistoryTrip';
 import { getBoats, addBoat as createBoat } from '../data/boatStorage';
@@ -35,8 +40,15 @@ import {
   saveManagerPrimaryColor,
   saveManagerWhatsAppNumber,
   signOutManager,
+  updateManagerPassword,
 } from '../data/supabaseData';
-import { DEFAULT_PRIMARY_COLOR, normalizePrimaryColor } from '../data/primaryColor';
+import {
+  DEFAULT_PRIMARY_COLOR,
+  getPrimaryColorStyle,
+  normalizePrimaryColor,
+} from '../data/primaryColor';
+import { formatCountLabel } from '../data/countLabel';
+import { getReopenedTripDeparture } from '../data/tripReopening';
 import mercadoPagoIcon from '../assets/mercado-pago.svg';
 import whatsappIcon from '../assets/whatsapp.svg';
 import {
@@ -243,7 +255,9 @@ function TripForm({
         <label>
           Capacidade
           <input
-            value={selectedBoat ? `${selectedBoat.capacity} passageiros` : ''}
+            value={selectedBoat
+              ? formatCountLabel(selectedBoat.capacity, 'passageiro', 'passageiros')
+              : ''}
             readOnly
             aria-readonly="true"
           />
@@ -579,21 +593,163 @@ function ConnectionStatus({ connected }) {
 }
 
 function ManagementTopBar({ client, onLogout }) {
+  const passwordDialogRef = useRef(null);
+  const [isPasswordChangeOpen, setIsPasswordChangeOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [isSavingPassword, setIsSavingPassword] = useState(false);
+
+  useEffect(() => {
+    const dialog = passwordDialogRef.current;
+    if (!dialog) return;
+
+    if (isPasswordChangeOpen && !dialog.open) dialog.showModal();
+    if (!isPasswordChangeOpen && dialog.open) dialog.close();
+  }, [isPasswordChangeOpen]);
+
+  const closePasswordForm = () => {
+    setIsPasswordChangeOpen(false);
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError('');
+  };
+
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('As senhas não coincidem.');
+      return;
+    }
+
+    setIsSavingPassword(true);
+    try {
+      await updateManagerPassword(currentPassword, newPassword);
+      closePasswordForm();
+    } catch (changeError) {
+      setPasswordError(changeError.message);
+    } finally {
+      setIsSavingPassword(false);
+    }
+  };
+
   return (
-    <header className="topbar">
-      <div className="container topbar__inner management-topbar__inner">
-        <Link className="brand" to="/">
-          <span className="brand__mark">⚓︎</span>
-          <span>Táxi Náutico</span>
-        </Link>
-        <nav className="nav management-nav" aria-label="Navegação do gerente">
-          <Link className="management-nav__dashboard" to="/gerenciamento/dashboard">
-            Dashboard
+    <>
+      <header className="topbar">
+        <div className="container topbar__inner management-topbar__inner">
+          <Link className="brand" to="/">
+            <span className="brand__mark">⚓︎</span>
+            <span>Táxi Náutico</span>
           </Link>
-          <AccountMenu name={client.name} onSignOut={onLogout} />
-        </nav>
-      </div>
-    </header>
+          <nav className="nav management-nav" aria-label="Navegação do gerente">
+            <Link className="management-nav__dashboard" to="/gerenciamento/dashboard">
+              Dashboard
+            </Link>
+            <AccountMenu
+              name={client.name}
+              onSignOut={onLogout}
+              closeOnAction
+            >
+              <button
+                className="account-menu__action"
+                type="button"
+                aria-haspopup="dialog"
+                aria-controls="manager-password-change-dialog"
+                onClick={() => {
+                  setPasswordError('');
+                  setIsPasswordChangeOpen(true);
+                }}
+              >
+                Alterar senha
+              </button>
+            </AccountMenu>
+          </nav>
+        </div>
+      </header>
+
+      <dialog
+        className="booking-dialog booking-dialog--closable manager-password-dialog"
+        id="manager-password-change-dialog"
+        ref={passwordDialogRef}
+        aria-labelledby="manager-password-change-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          closePasswordForm();
+        }}
+        onClose={closePasswordForm}
+      >
+        <div className="management-dialog__header">
+          <div className="section-head">
+            <h2 id="manager-password-change-title">Alterar senha</h2>
+          </div>
+          <button
+            className="booking-dialog__close"
+            type="button"
+            aria-label="Fechar diálogo de alteração de senha"
+            onClick={closePasswordForm}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <form
+          className="manager-password-dialog__form"
+          onSubmit={changePassword}
+        >
+          <label>
+            Senha atual
+            <input
+              type="password"
+              name="managerCurrentPassword"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Nova senha
+            <input
+              type="password"
+              name="managerNewPassword"
+              autoComplete="new-password"
+              minLength={8}
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            Confirmar nova senha
+            <input
+              type="password"
+              name="managerConfirmPassword"
+              autoComplete="new-password"
+              minLength={8}
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+            />
+          </label>
+          {passwordError && <ManagementError message={passwordError} />}
+          <button
+            className="button button--primary manager-password-dialog__save"
+            type="submit"
+            disabled={isSavingPassword}
+          >
+            {isSavingPassword ? 'Salvando...' : 'Salvar senha'}
+          </button>
+          <p className="manager-password-dialog__hint">
+            Se esquecer a senha, solicite uma redefinição ao responsável pelo gerenciamento.
+          </p>
+        </form>
+      </dialog>
+    </>
   );
 }
 
@@ -822,8 +978,10 @@ function ManagementTripRegistrationOptions({ onOpenCategory }) {
 
 function ManagementPage({ client, onLogout, onClientUpdate }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const dialogRef = useRef(null);
+  const bookingHistoryRef = useRef({ id: '', depth: -1 });
   const typeImageInputRefs = useRef({});
   const [dialog, setDialog] = useState(null);
   const [state, setState] = useState({ config: null, error: '', loading: true });
@@ -831,6 +989,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const [savingTypeImage, setSavingTypeImage] = useState('');
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
   const [bookingState, setBookingState] = useState({ bookings: [], error: '', loading: true });
+  const [cancelledTripsState, setCancelledTripsState] = useState({
+    trips: [],
+    error: '',
+    loading: true,
+  });
   const [boatState, setBoatState] = useState({ boats: [], error: '', loading: true });
   const [historyMode, setHistoryMode] = useState('trip');
   const [historyDate, setHistoryDate] = useState('');
@@ -844,6 +1007,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const [manualCustomerName, setManualCustomerName] = useState('');
   const [manualPaymentType, setManualPaymentType] = useState('');
   const [isRecordingManualPayment, setIsRecordingManualPayment] = useState(false);
+  const [isCancellingTrip, setIsCancellingTrip] = useState(false);
+  const [isReopeningTrip, setIsReopeningTrip] = useState(false);
+  const [reopenDelayHours, setReopenDelayHours] = useState(1);
   const [mercadoPagoState, setMercadoPagoState] = useState({
     connected: false,
     accountId: null,
@@ -883,11 +1049,18 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       todayValue(),
       new Date(),
       getScheduleTrips,
+      cancelledTripsState.trips,
     ),
-    [state.config, bookingState.bookings],
+    [state.config, bookingState.bookings, cancelledTripsState.trips],
   );
 
-  const closeManagementDialog = () => {
+  const closeManagementDialog = (fromBrowserBack = false) => {
+    const bookingHistory = bookingHistoryRef.current;
+    bookingHistoryRef.current = { id: '', depth: -1 };
+    if (!fromBrowserBack && bookingHistory.id && bookingHistory.depth >= 0) {
+      navigate(-(bookingHistory.depth + 1));
+    }
+
     setDialog(null);
     setHistoryMode('trip');
     setHistoryDate('');
@@ -896,6 +1069,19 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     setSearchedBookingName('');
     setError('');
     setMessage('');
+  };
+
+  const pushBookingHistoryState = (state) => {
+    const urlSearch = new URLSearchParams(location.search);
+    urlSearch.delete('section');
+    const search = urlSearch.toString();
+    navigate(`${location.pathname}${search ? `?${search}` : ''}${location.hash}`, {
+      state: {
+        ...(location.state && typeof location.state === 'object' ? location.state : {}),
+        __managementBookingHistory: state,
+      },
+    });
+    bookingHistoryRef.current = { id: state.id, depth: state.depth };
   };
 
   const openRegistrationPage = () => {
@@ -915,6 +1101,14 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   };
 
   const openBookingHistory = (mode) => {
+    const id = createId();
+    pushBookingHistoryState({
+      id,
+      depth: 0,
+      historyDate: '',
+      selectedHistoryTripKey: '',
+      dialogMode: 'bookings',
+    });
     setHistoryMode(mode);
     setHistoryDate('');
     setSelectedHistoryTripKey('');
@@ -929,6 +1123,28 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     if (!nextScheduledTrip) return;
 
     const tripDate = new Date(`${nextScheduledTrip.date}T12:00:00`);
+    const id = createId();
+    pushBookingHistoryState({
+      id,
+      depth: 0,
+      historyDate: '',
+      selectedHistoryTripKey: '',
+      dialogMode: 'bookings',
+    });
+    pushBookingHistoryState({
+      id,
+      depth: 1,
+      historyDate: nextScheduledTrip.date,
+      selectedHistoryTripKey: '',
+      dialogMode: 'bookings',
+    });
+    pushBookingHistoryState({
+      id,
+      depth: 2,
+      historyDate: nextScheduledTrip.date,
+      selectedHistoryTripKey: nextScheduledTrip.key,
+      dialogMode: 'bookings',
+    });
     setHistoryMode('trip');
     setHistoryDate(nextScheduledTrip.date);
     setHistoryCalendarMonth(new Date(tripDate.getFullYear(), tripDate.getMonth(), 1));
@@ -944,29 +1160,53 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     const section = searchParams.get('section');
     if (!section) return;
 
+    setSearchParams({}, { replace: true, state: location.state });
+
     if (section === 'registration') setDialog({ mode: 'registration' });
     if (section === 'trips') openBookingHistory('trip');
     if (section === 'search') openBookingHistory('name');
     if (section === 'expenses') setDialog({ mode: 'expenses' });
-
-    setSearchParams({}, { replace: true });
-  }, [searchParams, setSearchParams]);
+  }, [searchParams, setSearchParams, location]);
 
   const openSettingsDialog = (mode) => {
     setError('');
     setMessage('');
+    if (mode === 'primary-color') {
+      setPrimaryColorState({ saving: false, error: '', message: '' });
+    }
+    if (mode === 'whatsapp') {
+      setWhatsAppState({ saving: false, error: '', message: '' });
+    }
     setDialog({ mode });
   };
 
-  const goBackInHistory = () => {
-    if (selectedHistoryTripKey) {
-      setSelectedHistoryTripKey('');
-      return;
-    }
-    if (historyDate) {
-      setHistoryDate('');
-    }
-  };
+  useEffect(() => {
+    if (!['bookings', 'cancel-trip'].includes(dialog?.mode)) return undefined;
+
+    const handleBrowserBack = (event) => {
+      const currentFlow = bookingHistoryRef.current;
+      if (!currentFlow.id) return;
+
+      const historyState = event.state?.usr?.__managementBookingHistory;
+      if (historyState?.id !== currentFlow.id) {
+        closeManagementDialog(true);
+        return;
+      }
+
+      bookingHistoryRef.current = {
+        id: historyState.id,
+        depth: historyState.depth,
+      };
+      setHistoryDate(historyState.historyDate ?? '');
+      setSelectedHistoryTripKey(historyState.selectedHistoryTripKey ?? '');
+      if (historyState.dialogMode === 'bookings') {
+        setDialog({ mode: 'bookings' });
+      }
+    };
+
+    window.addEventListener('popstate', handleBrowserBack);
+    return () => window.removeEventListener('popstate', handleBrowserBack);
+  }, [dialog]);
 
   useEffect(() => {
     let active = true;
@@ -975,7 +1215,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       getExpenses(client.slug),
       getBookings(client.slug),
       getBoats(client.slug),
-    ]).then(([scheduleResult, expenseResult, bookingResult, boatResult]) => {
+      getManagerCancelledTrips(client.slug),
+    ]).then(([scheduleResult, expenseResult, bookingResult, boatResult, cancelledTripsResult]) => {
       if (!active) return;
       setState(scheduleResult.status === 'fulfilled'
         ? { config: scheduleResult.value, error: '', loading: false }
@@ -989,6 +1230,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       setBoatState(boatResult.status === 'fulfilled'
         ? { boats: boatResult.value, error: '', loading: false }
         : { boats: [], error: boatResult.reason.message, loading: false });
+      setCancelledTripsState(cancelledTripsResult.status === 'fulfilled'
+        ? { trips: cancelledTripsResult.value, error: '', loading: false }
+        : { trips: [], error: cancelledTripsResult.reason.message, loading: false });
     });
 
     return () => {
@@ -1111,6 +1355,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         error: '',
         message: 'Cor principal salva na página do cliente.',
       });
+      closeManagementDialog();
     } catch (saveError) {
       setPrimaryColorState({
         saving: false,
@@ -1143,6 +1388,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           ? 'WhatsApp salvo e disponível na página do cliente.'
           : 'Número do WhatsApp removido da página do cliente.',
       });
+      closeManagementDialog();
     } catch (saveError) {
       setWhatsAppState({
         saving: false,
@@ -1555,12 +1801,149 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       bookingState.bookings,
       historyDate,
       today,
-    )
+    ).map((trip) => {
+    const cancellation = cancelledTripsState.trips.find((cancelledTrip) => (
+        cancelledTrip.tripId === trip.tripId
+        && cancelledTrip.kind === trip.kind
+        && cancelledTrip.date === trip.date
+    ));
+    return {
+      ...trip,
+      cancelled: Boolean(cancellation),
+      cancellationId: cancellation?.id ?? null,
+      reopenedTripId: cancellation?.reopenedTripId ?? null,
+      reopenedDate: cancellation?.reopenedDate ?? null,
+      reopenedDeparture: cancellation?.reopenedDeparture ?? null,
+    };
+    })
     : [];
   const selectedHistoryTrip = historyTrips.find((trip) => trip.key === selectedHistoryTripKey);
   const selectedTripSeatLayout = selectedHistoryTrip
     ? getSeatLayout(selectedHistoryTrip)
     : null;
+  const reopeningPreview = dialog?.mode === 'reopen-trip'
+    ? getReopenedTripDeparture(dialog.trip.date, dialog.trip.departure, reopenDelayHours)
+    : null;
+  const reopeningPreviewPassed = reopeningPreview
+    ? isTripDeparturePassed(reopeningPreview.date, reopeningPreview.departure)
+    : false;
+
+  const refreshTripHistory = async () => {
+    const [bookings, trips] = await Promise.all([
+      getBookings(client.slug),
+      getManagerCancelledTrips(client.slug),
+    ]);
+    setBookingState({ bookings, error: '', loading: false });
+    setCancelledTripsState({ trips, error: '', loading: false });
+    return { bookings, trips };
+  };
+
+  const handleCancelSelectedTrip = async () => {
+    if (!selectedHistoryTrip) {
+      setError('Selecione uma viagem antes de solicitar o cancelamento.');
+      return;
+    }
+
+    setError('');
+    setMessage('');
+    setIsCancellingTrip(true);
+    try {
+      const result = await cancelManagerTripDeparture(client.slug, selectedHistoryTrip);
+      await refreshTripHistory();
+
+      const manualRefunds = result.cancellations.filter(
+        (request) => request.paymentMode === 'manual',
+      ).length;
+      const pendingRefunds = result.refunds.filter(
+        (refund) => refund.status === 'refund_pending',
+      ).length;
+      const reviewRefunds = [
+        ...result.cancellations,
+        ...result.refunds,
+      ].filter((request) => (
+        ['review_required', 'refund_failed'].includes(request.status)
+      )).length;
+      const notices = ['Viagem cancelada.'];
+      if (pendingRefunds) notices.push('Há reembolsos do Mercado Pago em processamento.');
+      if (manualRefunds) notices.push('Devoluções manuais foram encaminhadas para a fila de ação.');
+      if (reviewRefunds) notices.push('Alguns pagamentos precisam de conferência.');
+      setMessage(notices.join(' '));
+      setDialog({ mode: 'bookings' });
+    } catch (cancelError) {
+      setError(cancelError.message);
+      try {
+        const refreshed = await refreshTripHistory();
+        const cancellationWasRecorded = refreshed.trips.some((cancelledTrip) => (
+          cancelledTrip.tripId === selectedHistoryTrip.tripId
+          && cancelledTrip.kind === selectedHistoryTrip.kind
+          && cancelledTrip.date === selectedHistoryTrip.date
+        ));
+        if (cancellationWasRecorded) {
+          setDialog({ mode: 'bookings' });
+          setError(`A viagem foi cancelada, mas houve um problema ao confirmar os reembolsos: ${cancelError.message}`);
+        }
+      } catch (refreshError) {
+        setError(`${cancelError.message} Não foi possível atualizar o histórico: ${refreshError.message}`);
+      }
+    } finally {
+      setIsCancellingTrip(false);
+    }
+  };
+
+  const closeReopeningDialog = () => {
+    setDialog({ mode: 'bookings' });
+    setError('');
+    setMessage('');
+  };
+
+  const handleReopenTrip = async () => {
+    const trip = dialog?.trip;
+    if (!trip?.cancellationId) {
+      setError('Não foi possível identificar o cancelamento desta viagem.');
+      return;
+    }
+
+    setError('');
+    setMessage('');
+    setIsReopeningTrip(true);
+    try {
+      const result = await reopenManagerTripDeparture(
+        client.slug,
+        trip.cancellationId,
+        reopenDelayHours,
+      );
+      try {
+        const [config] = await Promise.all([
+          getScheduleConfig(client),
+          refreshTripHistory(),
+        ]);
+        setState({ config, error: '', loading: false });
+        pushBookingHistoryState({
+          id: bookingHistoryRef.current.id,
+          depth: 1,
+          historyDate: result.travelDate,
+          selectedHistoryTripKey: '',
+          dialogMode: 'bookings',
+        });
+        setHistoryDate(result.travelDate);
+        setSelectedHistoryTripKey('');
+        setDialog({ mode: 'bookings' });
+        setMessage(
+          `${result.alreadyReopened ? 'A saída já havia sido criada' : 'Nova saída criada'} para ${formatBookingDate(result.travelDate)}, às ${formatTripTime(result.departure)}. Os passageiros anteriores não foram transferidos e precisam fazer uma nova reserva.`,
+        );
+      } catch (refreshError) {
+        setDialog({ mode: 'bookings' });
+        setError(
+          `A nova saída foi criada para ${formatBookingDate(result.travelDate)}, às ${formatTripTime(result.departure)}, mas não foi possível atualizar o histórico: ${refreshError.message}`,
+        );
+      }
+    } catch (reopenError) {
+      setError(reopenError.message);
+    } finally {
+      setIsReopeningTrip(false);
+    }
+  };
+
   const firstCalendarWeekday = new Date(
     historyCalendarMonth.getFullYear(),
     historyCalendarMonth.getMonth(),
@@ -1701,7 +2084,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <span>Gerenciar cupons</span>
           </button>
           <button
-            className="management-shortcut"
+            className="management-shortcut management-shortcut--danger"
             type="button"
             onClick={() => openSettingsDialog('cancellation')}
           >
@@ -1732,8 +2115,10 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             disabled={
               state.loading
               || bookingState.loading
+              || cancelledTripsState.loading
               || Boolean(state.error)
               || Boolean(bookingState.error)
+              || Boolean(cancelledTripsState.error)
               || !nextScheduledTrip
             }
           >
@@ -1744,9 +2129,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
               </svg>
             </span>
             <span className="management-shortcut__title">Próxima viagem</span>
-            {state.loading || bookingState.loading ? (
+            {state.loading || bookingState.loading || cancelledTripsState.loading ? (
               <span>Verificando...</span>
-            ) : state.error || bookingState.error ? (
+            ) : state.error || bookingState.error || cancelledTripsState.error ? (
               <span>Não foi possível verificar</span>
             ) : nextScheduledTrip ? (
               <span>
@@ -1770,6 +2155,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         {bookingState.error && (
           <ManagementError message={`Não foi possível carregar as reservas: ${bookingState.error}`} />
         )}
+        {cancelledTripsState.error && (
+          <ManagementError message={`Não foi possível carregar as viagens canceladas: ${cancelledTripsState.error}`} />
+        )}
         {expenseState.error && (
           <ManagementError message={`Não foi possível carregar as despesas: ${expenseState.error}`} />
         )}
@@ -1787,7 +2175,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         ref={dialogRef}
         onCancel={(event) => {
           event.preventDefault();
-          closeManagementDialog();
+          if (dialog?.mode === 'reopen-trip') {
+            closeReopeningDialog();
+          } else {
+            closeManagementDialog();
+          }
         }}
         onClose={closeManagementDialog}
       >
@@ -1815,7 +2207,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           : dialog.mode === 'category'
                             ? 'Gerencie este tipo de viagem, incluindo a imagem exibida ao cliente.'
                             : dialog.mode === 'mercado-pago'
-                              ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente.'
+                            ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente. As taxas variam conforme o meio de pagamento e as condições da conta. O dashboard registra como despesa a tarifa informada pelo Mercado Pago em cada pagamento aprovado; transações anteriores não recebem tarifas retroativas.'
                               : dialog.mode === 'primary-color'
                                 ? 'Escolha a cor dos botões e destaques na página pública do cliente.'
                                 : dialog.mode === 'whatsapp'
@@ -1826,6 +2218,10 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                           ? 'Configure a regra de reembolso e trate devoluções que precisam de ação.'
                             : dialog.mode === 'bookings'
                           ? 'Navegue pelas datas, lugares das viagens e pagamentos, ou pesquise pelo nome do comprador.'
+                            : dialog.mode === 'cancel-trip'
+                              ? 'Confirme o cancelamento desta saída e revise como as reservas serão tratadas.'
+                              : dialog.mode === 'reopen-trip'
+                                ? 'Escolha o intervalo para criar uma nova saída avulsa. Os passageiros anteriores precisarão fazer uma nova reserva.'
                             : dialog.mode === 'manual-seat'
                               ? 'Confirme o pagamento de uma passagem neste lugar. Nome e tipo de pagamento são opcionais.'
                           : dialog.mode === 'expenses'
@@ -1851,6 +2247,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   {dialog.mode === 'promotions' && 'Promoções'}
                   {dialog.mode === 'cancellation' && 'Cancelamentos'}
                   {dialog.mode === 'bookings' && 'Histórico de viagens'}
+                  {dialog.mode === 'cancel-trip' && 'Cancelar viagem'}
+                  {dialog.mode === 'reopen-trip' && 'Reabrir viagem'}
                   {dialog.mode === 'manual-seat'
                     && `Confirmar pagamento do lugar ${String(dialog.seatNumber).padStart(2, '0')}`}
                 </SectionHeading>
@@ -1859,7 +2257,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                 className="booking-dialog__close"
                 type="button"
                 aria-label="Fechar diálogo"
-                onClick={closeManagementDialog}
+                onClick={dialog.mode === 'reopen-trip' ? closeReopeningDialog : closeManagementDialog}
               >
                 <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                   <path d="m6 6 12 12M18 6 6 18" />
@@ -1925,7 +2323,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           {boatState.boats.map((boat) => (
                             <tr key={boat.id}>
                               <th scope="row" data-label="Barco">{boat.name}</th>
-                              <td data-label="Capacidade">{boat.capacity} passageiros</td>
+                              <td data-label="Capacidade">
+                                {formatCountLabel(boat.capacity, 'passageiro', 'passageiros')}
+                              </td>
                               <td data-label="Telefone">
                                 {formatBrazilianPhone(boat.contactPhone) || 'Não informado'}
                               </td>
@@ -2195,16 +2595,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                         Carregando viagens e reservas...
                       </p>
                     )}
-                    {historyMode === 'trip' && (historyDate || selectedHistoryTripKey) && (
-                      <button
-                        className="button button--secondary management-history-back"
-                        type="button"
-                        onClick={goBackInHistory}
-                      >
-                        {selectedHistoryTripKey ? 'Voltar às viagens' : 'Voltar ao calendário'}
-                      </button>
-                    )}
-
                     {historyMode === 'name' && (
                       <form
                         className="management-trip-history__controls management-trip-history__controls--stacked"
@@ -2242,7 +2632,10 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
 
                               return (
                                 <article className="management-saved-trip" key={booking.id}>
-                                  <strong>{passengerName || 'Nome não informado'} · {booking.passageiros} passagem(ns)</strong>
+                                  <strong>
+                                    {passengerName || 'Nome não informado'} ·{' '}
+                                    {formatCountLabel(booking.passageiros, 'passagem', 'passagens')}
+                                  </strong>
                                   <span>
                                     {formatBookingDate(booking.date)} · {booking.route} · {formatTripTime(booking.departure)}
                                   </span>
@@ -2363,6 +2756,13 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                   aria-pressed={isSelected}
                                   aria-current={isToday ? 'date' : undefined}
                                   onClick={() => {
+                                    pushBookingHistoryState({
+                                      id: bookingHistoryRef.current.id,
+                                      depth: 1,
+                                      historyDate: dateValue,
+                                      selectedHistoryTripKey: '',
+                                      dialogMode: 'bookings',
+                                    });
                                     setHistoryDate(dateValue);
                                     setSelectedHistoryTripKey('');
                                   }}
@@ -2394,29 +2794,80 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                               const layout = getSeatLayout(trip);
                               const paidPassengers = trip.bookings
                                 .filter((booking) => booking.paymentStatus === 'paid')
-                                .reduce((total, booking) => total + booking.passageiros, 0);
+                                .reduce((total, booking) => total + Number(booking.passageiros), 0);
+                              const reopenPreview = trip.cancelled && !trip.reopenedTripId
+                                ? getReopenedTripDeparture(trip.date, trip.departure, 1)
+                                : null;
+                              const reopenPreviewPassed = reopenPreview
+                                ? isTripDeparturePassed(reopenPreview.date, reopenPreview.departure)
+                                : false;
                               return (
                                 <article className="management-saved-trip" key={trip.key}>
                                   <strong>
                                     {trip.route} · {formatTripTime(trip.departure)}
                                     {trip.boatName ? ` · ${trip.boatName}` : ''}
                                   </strong>
-                                  <span>
-                                    {tripKindLabels[trip.kind] ?? trip.kind}
-                                    {' · '}{paidPassengers} passagem(ns) paga(s)
-                                    {' · '}{layout.occupiedCount} lugar(es) indisponível(is)
-                                    {' · '}{layout.capacity === null
-                                      ? 'capacidade não registrada'
-                                      : `${layout.capacity} lugar(es)`}
-                                  </span>
-                                  <button
-                                    className="button button--secondary"
-                                    type="button"
-                                    aria-pressed={selectedHistoryTripKey === trip.key}
-                                    onClick={() => setSelectedHistoryTripKey(trip.key)}
-                                  >
-                                    {selectedHistoryTripKey === trip.key ? 'Viagem selecionada' : 'Ver lugares'}
-                                  </button>
+                                  {trip.cancelled ? (
+                                    <span>Viagem cancelada pela empresa</span>
+                                  ) : (
+                                    <span>
+                                      {tripKindLabels[trip.kind] ?? trip.kind}
+                                      {' · '}{formatCountLabel(paidPassengers, 'passagem paga', 'passagens pagas')}
+                                      {' · '}{formatCountLabel(
+                                        layout.occupiedCount,
+                                        'lugar indisponível',
+                                        'lugares indisponíveis',
+                                      )}
+                                      {' · '}{layout.capacity === null
+                                        ? 'capacidade não registrada'
+                                        : formatCountLabel(layout.capacity, 'lugar', 'lugares')}
+                                    </span>
+                                  )}
+                                  {trip.reopenedTripId && trip.reopenedDate && trip.reopenedDeparture && (
+                                    <span>
+                                      Nova saída: {formatBookingDate(trip.reopenedDate)} · {formatTripTime(trip.reopenedDeparture)}
+                                    </span>
+                                  )}
+                                  {trip.cancelled && trip.cancellationId && !trip.reopenedTripId && (
+                                    <button
+                                      className="button button--primary management-history-trip__reopen-button"
+                                      type="button"
+                                      disabled={reopenPreviewPassed}
+                                      style={getPrimaryColorStyle(client.primaryColor)}
+                                      onClick={() => {
+                                        setError('');
+                                        setMessage('');
+                                        setReopenDelayHours(1);
+                                        setDialog({ mode: 'reopen-trip', trip });
+                                      }}
+                                    >
+                                      {reopenPreviewPassed
+                                        ? 'Não é possível reabrir: horário já passou'
+                                        : 'Reabrir em outro horário'}
+                                    </button>
+                                  )}
+                                  {!trip.cancelled && (
+                                    <button
+                                      className="button button--primary management-history-trip__seats-button"
+                                      type="button"
+                                      aria-pressed={selectedHistoryTripKey === trip.key}
+                                      style={getPrimaryColorStyle(client.primaryColor)}
+                                      onClick={() => {
+                                        pushBookingHistoryState({
+                                          id: bookingHistoryRef.current.id,
+                                          depth: 2,
+                                          historyDate,
+                                          selectedHistoryTripKey: trip.key,
+                                          dialogMode: 'bookings',
+                                        });
+                                        setSelectedHistoryTripKey(trip.key);
+                                      }}
+                                    >
+                                      {selectedHistoryTripKey === trip.key
+                                        ? 'Viagem selecionada'
+                                        : 'Ver lugares'}
+                                    </button>
+                                  )}
                                 </article>
                               );
                             })}
@@ -2436,11 +2887,31 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                             <p>
                               {formatBookingDate(historyDate)} · {formatTripTime(selectedHistoryTrip.departure)}
                               {selectedTripSeatLayout.capacity === null
-                                ? ` · ${selectedTripSeatLayout.occupiedCount} lugar(es) ocupado(s); capacidade não informada`
-                                : ` · ${selectedTripSeatLayout.occupiedCount} de ${selectedTripSeatLayout.capacity} lugares indisponíveis`}
+                                ? ` · ${formatCountLabel(
+                                  selectedTripSeatLayout.occupiedCount,
+                                  'lugar ocupado',
+                                  'lugares ocupados',
+                                )}; capacidade não informada`
+                                : ` · ${selectedTripSeatLayout.occupiedCount} de ${formatCountLabel(
+                                  selectedTripSeatLayout.capacity,
+                                  'lugar',
+                                  'lugares',
+                                )} ${selectedTripSeatLayout.occupiedCount === 1
+                                  ? 'está indisponível'
+                                  : 'estão indisponíveis'}`}
                             </p>
                           </div>
                         </div>
+                        {selectedHistoryTrip.cancelled && (
+                          <p className="management-seat-board__notice" role="status">
+                            Esta saída foi cancelada. Os lugares não estão mais disponíveis para novas reservas.
+                          </p>
+                        )}
+                        {cancelledTripsState.error && (
+                          <ManagementError message={`Não foi possível verificar os cancelamentos de viagem: ${cancelledTripsState.error}`} />
+                        )}
+                        {!selectedHistoryTrip.cancelled && !cancelledTripsState.error && (
+                          <>
                         {selectedTripSeatLayout.hasUnknownCapacity && (
                           <p className="management-seat-board__notice" role="status">
                             A capacidade histórica não está disponível. São exibidos somente os lugares ocupados; não é possível registrar novos lugares nesta viagem.
@@ -2509,11 +2980,110 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                             </div>
                           </div>
                         )}
+                        {!selectedHistoryTrip.cancelled
+                          && !cancelledTripsState.loading
+                          && !cancelledTripsState.error
+                          && !isTripDeparturePassed(
+                            selectedHistoryTrip.date,
+                            selectedHistoryTrip.departure,
+                          ) && (
+                            <button
+                              className="button button--danger management-seat-board__cancel-button"
+                              type="button"
+                              onClick={() => {
+                                setError('');
+                                pushBookingHistoryState({
+                                  id: bookingHistoryRef.current.id,
+                                  depth: 3,
+                                  historyDate,
+                                  selectedHistoryTripKey,
+                                  dialogMode: 'cancel-trip',
+                                });
+                                setDialog({ mode: 'cancel-trip' });
+                              }}
+                            >
+                              Cancelar viagem
+                            </button>
+                          )}
+                          </>
+                        )}
                       </section>
                     )}
                   </>
                 )}
               </>
+            ) : dialog.mode === 'cancel-trip' ? (
+              <section className="management-form">
+                <p>
+                  Você está cancelando{' '}
+                  <strong>{selectedHistoryTrip?.route ?? 'esta viagem'}</strong>
+                  {selectedHistoryTrip && (
+                    <> · {formatBookingDate(selectedHistoryTrip.date)} · {formatTripTime(selectedHistoryTrip.departure)}</>
+                  )}.
+                </p>
+                <p>
+                  Novas reservas serão bloqueadas. Pagamentos confirmados pelo Mercado Pago terão reembolso integral;
+                  pagamentos registrados manualmente irão para <strong>Devoluções que precisam de ação</strong>.
+                </p>
+                <p>
+                  Para evitar pagamentos aprovados após o cancelamento, saídas com pagamentos ainda pendentes não podem ser canceladas.
+                </p>
+                <div className="dialog-actions">
+                  <button
+                    className="button button--danger"
+                    type="button"
+                    onClick={handleCancelSelectedTrip}
+                    disabled={isCancellingTrip || !selectedHistoryTrip}
+                  >
+                    {isCancellingTrip ? 'Cancelando viagem...' : 'Confirmar cancelamento'}
+                  </button>
+                </div>
+              </section>
+            ) : dialog.mode === 'reopen-trip' ? (
+              <section className="management-form">
+                <p>
+                  A viagem cancelada foi marcada para {formatBookingDate(dialog.trip.date)}, às{' '}
+                  {formatTripTime(dialog.trip.departure)}.
+                </p>
+                <fieldset className="management-reopen-delay">
+                  <legend>Intervalo para reabrir a viagem</legend>
+                  {[1, 2, 3, 4, 5, 6].map((hours) => (
+                    <label key={hours}>
+                      <input
+                        type="radio"
+                        name="reopen-delay-hours"
+                        value={hours}
+                        checked={reopenDelayHours === hours}
+                        onChange={() => setReopenDelayHours(hours)}
+                      />
+                      {hours}h
+                    </label>
+                  ))}
+                </fieldset>
+                {reopeningPreview && (
+                  <p role="status">
+                    Prévia da nova saída: <strong>{formatBookingDate(reopeningPreview.date)}</strong>, às{' '}
+                    <strong>{formatTripTime(reopeningPreview.departure)}</strong>.
+                  </p>
+                )}
+                <p>
+                  Será criada uma saída avulsa apenas para esta data. Os passageiros da viagem cancelada não serão transferidos e precisarão fazer uma nova reserva.
+                </p>
+                {reopeningPreviewPassed && (
+                  <ManagementError message="O horário calculado já passou. Não é possível reabrir esta viagem." />
+                )}
+                <div className="dialog-actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    style={getPrimaryColorStyle(client.primaryColor)}
+                    onClick={handleReopenTrip}
+                    disabled={isReopeningTrip || reopeningPreviewPassed}
+                  >
+                    {isReopeningTrip ? 'Reabrindo viagem...' : 'Confirmar reabertura'}
+                  </button>
+                </div>
+              </section>
             ) : dialog.mode === 'manual-seat' ? (
               <form className="management-form" onSubmit={handleManualPaidSeatSubmit}>
                 <label>
@@ -2643,7 +3213,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                         <strong>{trip.route}</strong>
                         <span>
                           {trip.date ? `Data: ${trip.date} · ` : ''}
-                          {formatTripTime(trip.departure)} · {formatCurrencyValue(trip.price)} · até {trip.capacity} passageiros
+                          {formatTripTime(trip.departure)} · {formatCurrencyValue(trip.price)} · até{' '}
+                          {formatCountLabel(trip.capacity, 'passageiro', 'passageiros')}
                         </span>
                         {trip.boatName && <span>Embarcação: {trip.boatName}</span>}
                         {trip.daysOfWeek && (

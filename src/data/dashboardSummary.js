@@ -6,6 +6,12 @@ function amountInCents(amount) {
   return Number.isFinite(value) ? Math.round(value * 100) : null;
 }
 
+export function sumMercadoPagoFeeCents(bookings) {
+  return bookings.reduce((total, booking) => (
+    total + Math.max(amountInCents(booking.mercadopago_fee_amount) ?? 0, 0)
+  ), 0);
+}
+
 export function summarizePaidPayments(bookings) {
   return bookings.reduce((summary, booking) => {
     const passengers = Number(booking.passengers) || 0;

@@ -46,34 +46,10 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
 11. Copie `.env.example` para `.env` e preencha:
    - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
      (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
-   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para scripts locais de
-     migração de dados e compressão de imagens. A service role é secreta: nunca
+   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para compressão local
+     de imagens. A service role é secreta: nunca
      use o prefixo `VITE_`, não a publique e remova-a do `.env` quando terminar
-     esses scripts.
-
-## Migrar o banco MySQL existente
-
-Antes de migrar, mantenha no `.env` as credenciais do MySQL de origem
-(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` e `DB_PASSWORD`) e as senhas atuais
-dos gerentes (`MANAGER_PASSWORD_CLIENTE1`, `MANAGER_PASSWORD_CLIENTE2` e
-`MANAGER_PASSWORD_CLIENTE3`). Cada senha de gerente deve ter pelo menos 12
-caracteres.
-
-Com o MySQL ligado e o esquema SQL já aplicado no Supabase, execute:
-
-```sh
-npm run db:migrate:supabase
-```
-
-O script copia clientes, empresas, horários, embarcações, reservas e gastos do
-MySQL. Também cria as contas no Supabase Auth com as senhas atuais e as vincula
-aos respectivos clientes. O login continua usando o identificador do cliente e
-a senha; a conta de e-mail técnica é interna à aplicação.
-
-Depois de confirmar os dados e o login no Supabase, remova do `.env` as
-credenciais MySQL e as senhas antigas. Mantenha a chave
-`SUPABASE_SERVICE_ROLE_KEY` apenas até terminar também a compressão das imagens
-existentes. Nunca compartilhe nem versione o arquivo `.env`.
+     esse script.
 
 ## Compressão de imagens de viagem
 
@@ -109,8 +85,7 @@ npm run dev
 ```
 
 Abra o endereço mostrado pelo Vite. O front-end usa Supabase diretamente, sem
-servidor de API próprio. O MySQL e o `mysql2` são usados apenas pelo script de
-migração e podem ser removidos do ambiente depois de confirmar a transferência.
+servidor de API próprio.
 
 ## Publicar o front-end
 

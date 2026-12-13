@@ -54,7 +54,7 @@ export async function previewBookingCancellation(bookingId, passengerCount) {
 export async function getCustomerCancellationRequests() {
   const { data, error } = await getCustomerSupabase()
     .from('booking_cancellations')
-    .select('id, booking_id, passenger_count, seat_numbers, refund_amount, actual_refund_amount, payment_mode, status, failure_reason, created_at')
+    .select('id, booking_id, passenger_count, seat_numbers, refund_amount, actual_refund_amount, payment_mode, status, failure_reason, source, created_at')
     .order('created_at', { ascending: false });
   throwOnError(error);
   if (!Array.isArray(data)) {
@@ -75,6 +75,53 @@ export async function requestBookingCancellation(bookingId, passengerCount, requ
   if (error) throw new Error(await getFunctionError(error));
   if (typeof data?.status !== 'string') {
     throw new Error('Não foi possível confirmar o recebimento do pedido de cancelamento.');
+  }
+  return data;
+}
+
+export async function cancelManagerTripDeparture(clientSlug, trip) {
+  const { data, error } = await getSupabase().functions.invoke(
+    'request-booking-cancellation',
+    {
+      body: {
+        action: 'cancel-manager-trip',
+        clientSlug,
+        tripId: trip.tripId,
+        tripKind: trip.kind,
+        travelDate: trip.date,
+      },
+    },
+  );
+  if (error) throw new Error(await getFunctionError(error));
+  if (
+    typeof data?.tripCancellationId !== 'string'
+    || !Array.isArray(data?.cancellations)
+    || !Array.isArray(data?.refunds)
+  ) {
+    throw new Error('O banco não confirmou o cancelamento da viagem.');
+  }
+  return data;
+}
+
+export async function reopenManagerTripDeparture(clientSlug, cancellationId, delayHours) {
+  const { data, error } = await getSupabase().functions.invoke(
+    'request-booking-cancellation',
+    {
+      body: {
+        action: 'reopen-manager-trip',
+        clientSlug,
+        cancellationId,
+        delayHours,
+      },
+    },
+  );
+  if (error) throw new Error(await getFunctionError(error));
+  if (
+    typeof data?.tripId !== 'string'
+    || typeof data?.travelDate !== 'string'
+    || typeof data?.departure !== 'string'
+  ) {
+    throw new Error('O banco não confirmou a reabertura da viagem.');
   }
   return data;
 }

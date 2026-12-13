@@ -26,6 +26,9 @@
   --success: #248a3d;
   --danger: #d70015;
   --border: #d9d9de;
+  --calendar-disabled-background: #f2f2f7;
+  --calendar-disabled-border: #d1d1d6;
+  --calendar-disabled-text: #6e6e73;
   --shadow: 0 8px 28px rgba(28, 28, 30, 0.08);
   --category-weekly-border: #cbdcf2;
   --category-weekly-background: linear-gradient(135deg, #f4f8ff, #eaf2fc);
@@ -349,6 +352,7 @@ img {
   border: 1px solid rgba(33, 81, 219, 0.1);
   border-radius: 22px;
   object-fit: cover;
+  clip-path: inset(50% 0 50% 0);
   box-shadow: 0 18px 38px rgba(28, 54, 117, 0.12);
 }
 
@@ -462,9 +466,12 @@ img {
 .operator-promotion__image {
   position: absolute;
   inset: 0;
-  background-color: #14566a;
-  background-position: center;
-  background-size: cover;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  clip-path: inset(50% 0 50% 0);
   transform: scale(1.015);
 }
 
@@ -608,6 +615,23 @@ img {
   background: #fff;
 }
 
+.button--danger {
+  border-color: #b42332;
+  color: #fff;
+  background: #b42332;
+}
+
+.button--danger:hover {
+  border-color: #8f1d29;
+  color: #fff;
+  background: #8f1d29;
+}
+
+.button--danger:focus-visible {
+  outline: 3px solid rgba(180, 35, 50, 0.3);
+  outline-offset: 2px;
+}
+
 .button:disabled,
 .button:disabled:hover {
   border-color: #6e6e73;
@@ -616,6 +640,14 @@ img {
   transform: none;
   opacity: 1;
   cursor: not-allowed;
+}
+
+.button--danger:disabled,
+.button--danger:disabled:hover {
+  border-color: #8f1d29;
+  color: #fff;
+  background: #8f1d29;
+  opacity: 0.72;
 }
 
 .hero__panel,
@@ -937,7 +969,8 @@ img {
   object-position: center;
 }
 
-.destination-card__image--revealed {
+.destination-card__image--revealed,
+.operator-promotion__image--revealed {
   animation: destination-image-vertical-reveal 850ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -1110,6 +1143,12 @@ img {
   align-self: center;
 }
 
+.app-shell--customer {
+  --calendar-disabled-background: #e5e5ea;
+  --calendar-disabled-border: #c7c7cc;
+  --calendar-disabled-text: #6e6e73;
+}
+
 .date-picker {
   margin-top: 24px;
 }
@@ -1187,9 +1226,9 @@ button.calendar-day:not(:disabled):focus-visible {
 
 .calendar-day--disabled,
 button.calendar-day:disabled {
-  border-color: #6e6e73;
-  color: #fff;
-  background: #6e6e73;
+  border-color: var(--calendar-disabled-border);
+  color: var(--calendar-disabled-text);
+  background: var(--calendar-disabled-background);
   opacity: 1;
   cursor: not-allowed;
 }
@@ -1204,9 +1243,9 @@ button.calendar-day--selected:disabled {
 }
 
 button.calendar-day--selected:disabled {
-  border-color: #6e6e73;
-  color: #fff;
-  background: #6e6e73;
+  border-color: var(--calendar-disabled-border);
+  color: var(--calendar-disabled-text);
+  background: var(--calendar-disabled-background);
 }
 
 button.calendar-day--today:not(.calendar-day--selected) {
@@ -2450,6 +2489,28 @@ textarea {
   color: #ffd4d8;
 }
 
+.management-settings-grid .management-shortcut--danger {
+  border-color: #fecaca;
+  color: #991b1b;
+  background: #fff7f7;
+}
+
+.management-settings-grid .management-shortcut--danger .management-shortcut__icon {
+  border-color: #fecaca;
+  color: #b42332;
+  background: #fee2e2;
+}
+
+.management-settings-grid .management-shortcut--danger .management-shortcut__title,
+.management-settings-grid .management-shortcut--danger > span:not(.management-shortcut__icon):not(.management-shortcut__title) {
+  color: #991b1b;
+}
+
+.management-settings-grid .management-shortcut--danger:hover {
+  border-color: #ef4444;
+  background: #fee2e2;
+}
+
 .management-registration-list {
   display: grid;
   gap: 10px;
@@ -3117,6 +3178,15 @@ textarea {
   background: var(--card);
 }
 
+.customer-cancellation-history {
+  border-color: #fecaca;
+  background: #fff7f7;
+}
+
+.customer-cancellation-history > strong {
+  color: #b42332;
+}
+
 .customer-cancellation-history__item {
   padding-top: 10px;
   border-top: 1px solid var(--border);
@@ -3146,7 +3216,34 @@ textarea {
 }
 
 .customer-cancellation__toggle {
-  align-self: flex-start;
+  width: 100%;
+  align-self: stretch;
+}
+
+.customer-cancellation-dialog {
+  width: min(460px, calc(100% - 28px));
+  max-width: 460px;
+}
+
+.customer-cancellation-dialog > p {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.customer-cancellation--dialog {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.customer-cancellation--dialog .customer-cancellation__quote {
+  padding: 0 12px;
+  background: transparent;
+}
+
+.customer-cancellation--dialog > .button--danger {
+  width: 100%;
 }
 
 @media (max-width: 560px) {
@@ -3211,6 +3308,8 @@ textarea {
   z-index: 30;
   top: calc(100% + 8px);
   right: 0;
+  display: grid;
+  gap: 4px;
   min-width: 140px;
   padding: 6px;
   border: 1px solid var(--border);
@@ -3245,7 +3344,7 @@ textarea {
   background: var(--card-strong);
 }
 
-.customer-account-menu__password-form {
+.account-menu__password-form {
   display: grid;
   gap: 10px;
   margin-top: 8px;
@@ -3253,25 +3352,75 @@ textarea {
   border-top: 1px solid var(--border);
 }
 
-.customer-account-menu__password-form label {
+.account-menu__password-form label {
   display: grid;
   gap: 5px;
   color: var(--text);
   font-size: 0.78rem;
 }
 
-.customer-account-menu__password-form input {
+.account-menu__password-form input {
   width: 100%;
   min-width: 0;
   padding: 9px;
 }
 
-.customer-account-menu__save-password {
+.account-menu__save-password {
   width: 100%;
   min-height: 40px;
 }
 
-.customer-account-menu__message {
+.account-menu__password-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.booking-dialog.manager-password-dialog {
+  width: min(440px, calc(100% - 28px));
+  max-width: 440px;
+}
+
+.manager-password-dialog .management-dialog__header {
+  margin-bottom: 18px;
+}
+
+.manager-password-dialog .section-head {
+  margin: 0;
+}
+
+.manager-password-dialog__form {
+  display: grid;
+  gap: 14px;
+}
+
+.manager-password-dialog__form label {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.manager-password-dialog__form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.manager-password-dialog__save {
+  width: 100%;
+  min-height: 46px;
+}
+
+.manager-password-dialog__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.account-menu__message {
   margin: 8px 4px;
   color: var(--success);
   font-size: 0.82rem;
@@ -3532,6 +3681,36 @@ textarea {
   background: #fff;
 }
 
+.management-reopen-delay {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+}
+
+.management-reopen-delay legend {
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+
+.management-reopen-delay label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.management-reopen-delay input[type="radio"] {
+  flex: 0 0 18px;
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
 .management-form .expense-recurring-option {
   display: flex;
   align-items: flex-start;
@@ -3594,10 +3773,6 @@ textarea {
   margin-top: 20px;
 }
 
-.management-history-back {
-  margin-top: 12px;
-}
-
 .management-history-search h3,
 .management-history-date__heading h3,
 .management-seat-board__heading h3 {
@@ -3623,6 +3798,11 @@ textarea {
 
 .management-seat-board__heading {
   margin-bottom: 12px;
+}
+
+.management-seat-board__cancel-button {
+  display: block;
+  margin: 16px auto 0;
 }
 
 .management-seat-board__heading p {
@@ -4018,21 +4198,31 @@ button.boat-seat:hover {
   justify-self: start;
 }
 
-.management-saved-trip .management-booking-whatsapp {
+.management-saved-trip .management-history-trip__seats-button,
+.management-saved-trip .management-history-trip__reopen-button {
+  width: 100%;
+  justify-self: stretch;
+}
+
+.management-saved-trip .management-booking-whatsapp,
+.management-history-search .management-booking-whatsapp {
+  width: 100%;
   border-color: #25d366;
   color: #fff;
   background: #25d366;
   text-decoration: none;
 }
 
-.management-saved-trip .management-booking-whatsapp:hover {
+.management-saved-trip .management-booking-whatsapp:hover,
+.management-history-search .management-booking-whatsapp:hover {
   border-color: #25d366;
   color: #fff;
   background: #25d366;
   box-shadow: 0 4px 10px rgba(37, 211, 102, 0.3);
 }
 
-.management-saved-trip .management-booking-whatsapp:focus-visible {
+.management-saved-trip .management-booking-whatsapp:focus-visible,
+.management-history-search .management-booking-whatsapp:focus-visible {
   outline: 3px solid rgba(37, 211, 102, 0.4);
   outline-offset: 2px;
 }
@@ -5677,6 +5867,14 @@ button.boat-seat:hover {
     width: 100%;
   }
 
+  .management-seat-board__heading {
+    flex-direction: column;
+  }
+
+  .management-seat-board__cancel-button {
+    width: 100%;
+  }
+
   .customer-booking-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -5920,6 +6118,9 @@ button.boat-seat:hover {
     --success: #70d993;
     --danger: #ff7b82;
     --border: #45454d;
+    --calendar-disabled-background: #c7c7cc;
+    --calendar-disabled-border: #b8b8bf;
+    --calendar-disabled-text: #3a3a3c;
     --shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
     --category-weekly-border: #4a6b89;
     --category-weekly-background: linear-gradient(135deg, #304a63, #294259);
@@ -5927,6 +6128,12 @@ button.boat-seat:hover {
     --category-tours-background: linear-gradient(135deg, #293e32, #223329);
     --category-special-border: #674641;
     --category-special-background: linear-gradient(135deg, #44312e, #352927);
+  }
+
+  .app-shell--customer {
+    --calendar-disabled-background: #c7c7cc;
+    --calendar-disabled-border: #b8b8bf;
+    --calendar-disabled-text: #3a3a3c;
   }
 
   .app-loading__spinner::before {
@@ -6044,6 +6251,45 @@ button.boat-seat:hover {
     background: #36393e;
   }
 
+  .payment-method-option__copy .payment-method-option__hint {
+    color: #a7c7ff;
+  }
+
+  .customer-cancellation-history {
+    border-color: #7f1d1d;
+    background: #351f22;
+  }
+
+  .customer-cancellation-history > strong {
+    color: #fecaca;
+  }
+
+  .customer-cancellation-history__item {
+    border-top-color: #7f1d1d;
+  }
+
+  .management-settings-grid .management-shortcut--danger {
+    border-color: #7f1d1d;
+    color: #fecaca;
+    background: #351f22;
+  }
+
+  .management-settings-grid .management-shortcut--danger .management-shortcut__icon {
+    border-color: #7f1d1d;
+    color: #fca5a5;
+    background: #49272c;
+  }
+
+  .management-settings-grid .management-shortcut--danger .management-shortcut__title,
+  .management-settings-grid .management-shortcut--danger > span:not(.management-shortcut__icon):not(.management-shortcut__title) {
+    color: #fecaca;
+  }
+
+  .management-settings-grid .management-shortcut--danger:hover {
+    border-color: #ef4444;
+    background: #472327;
+  }
+
   .management-shortcut__action {
     border-color: #3a5876;
     color: #b8d9ff;
@@ -6111,12 +6357,17 @@ button.boat-seat:hover {
     opacity: 1;
   }
 
-  .calendar-nav:disabled,
-  .calendar-day--disabled,
-  button.calendar-day:disabled {
+  .calendar-nav:disabled {
     border-color: #6e6e73;
     color: #fff;
     background: #6e6e73;
+  }
+
+  .calendar-day--disabled,
+  button.calendar-day:disabled {
+    border-color: var(--calendar-disabled-border);
+    color: var(--calendar-disabled-text);
+    background: var(--calendar-disabled-background);
   }
 
   button.calendar-day:not(:disabled):hover,
@@ -6150,9 +6401,9 @@ button.boat-seat:hover {
   }
 
   button.calendar-day--selected:disabled {
-    border-color: #6e6e73;
-    color: #fff;
-    background: #6e6e73;
+    border-color: var(--calendar-disabled-border);
+    color: var(--calendar-disabled-text);
+    background: var(--calendar-disabled-background);
   }
 
   label,
@@ -6232,6 +6483,13 @@ button.boat-seat:hover {
     border-color: var(--border);
     color: var(--text);
     background: var(--card-strong);
+  }
+
+  .management-dialog .management-saved-trip .management-booking-whatsapp,
+  .management-dialog .management-saved-trip .management-booking-whatsapp:hover {
+    border-color: #25d366;
+    color: #fff;
+    background: #25d366;
   }
 
   .booking-dialog--date .dialog-actions {

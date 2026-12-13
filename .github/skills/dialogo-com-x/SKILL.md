@@ -11,6 +11,7 @@ Use este padrão sempre que criar ou refatorar um diálogo neste projeto.
 
 - Coloque um botão de fechar com ícone X no canto superior direito do cabeçalho.
 - Não adicione botões "Cancelar" ou "Voltar" apenas para fechar ou sair do diálogo. O X cumpre essa função.
+- Em fluxos de reserva com várias etapas, não adicione botões "Voltar" entre as etapas; considere que o usuário pode voltar pelo botão de navegação do celular.
 - Mantenha no rodapé a ação principal do fluxo, como "Ver viagens" ou "Salvar".
 - Use as classes existentes `booking-dialog__close` e `booking-dialog--closable` e os estilos de `src/index.css`; não duplique o CSS do botão.
 - Use um `<button type="button">` acessível, com `aria-label` descritivo e o SVG do X marcado `aria-hidden="true"`.

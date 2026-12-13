@@ -22,13 +22,14 @@ import {
 import { createCheckoutRequestId } from '../data/checkoutRequestId';
 import { previewPromotion } from '../data/promotionStorage';
 import { getPublicCancellationPolicy } from '../data/cancellationStorage';
-import { formatCancellationPolicy } from '../data/cancellationRules';
+import { formatCancellationPolicyNotice } from '../data/cancellationRules';
 import {
   calculatePromotionDiscount,
   isValidPromotionCode,
   normalizePromotionCode,
 } from '../data/promotionRules';
 import { getPrimaryColorStyle } from '../data/primaryColor';
+import { formatCountLabel } from '../data/countLabel';
 import { formatSupabaseError, getCustomerSupabase } from '../data/supabase';
 import { getWhatsAppContactUrl } from '../data/whatsapp';
 import { signInCustomerWithGoogle } from '../data/customerAuth';
@@ -42,6 +43,9 @@ import {
   createMercadoPagoPayment,
   getMercadoPagoPaymentStatus,
 } from '../data/mercadoPago';
+
+const AVAILABILITY_REFRESH_MS = 60_000;
+const PAYMENT_STATUS_POLL_DELAYS_MS = [3_000, 6_000, 12_000, 24_000, 30_000];
 
 function getPendingPaymentStorageKey(clientSlug) {
   return `pendingMercadoPagoPayment:${clientSlug}`;
@@ -359,7 +363,15 @@ function ClientPage({ client, initialClientLoading = false }) {
     if (dialogStep !== 'trips' || !selectedDate) return undefined;
 
     let active = true;
+    let refreshInProgress = false;
     const loadAvailability = async (showLoading = false) => {
+      if (
+        !active
+        || document.visibilityState === 'hidden'
+        || refreshInProgress
+      ) return;
+
+      refreshInProgress = true;
       if (showLoading) {
         setTripAvailability({ byTrip: {}, error: '', loading: true });
       }
@@ -378,15 +390,25 @@ function ClientPage({ client, initialClientLoading = false }) {
         if (active) {
           setTripAvailability({ byTrip: {}, error: error.message, loading: false });
         }
+      } finally {
+        refreshInProgress = false;
       }
     };
 
     loadAvailability(true);
-    const availabilityRefresh = window.setInterval(() => loadAvailability(), 15000);
+    const availabilityRefresh = window.setInterval(
+      () => loadAvailability(),
+      AVAILABILITY_REFRESH_MS,
+    );
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') loadAvailability();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       active = false;
       window.clearInterval(availabilityRefresh);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [client.slug, dialogStep, selectedDate]);
 
@@ -472,7 +494,33 @@ function ClientPage({ client, initialClientLoading = false }) {
     if (!payment || !['pending', 'in_process'].includes(payment.status)) return undefined;
 
     let active = true;
+    let requestInProgress = false;
+    let pollDelayIndex = 0;
+    let timerId;
+    const scheduleNextCheck = () => {
+      if (!active || document.visibilityState === 'hidden') return;
+
+      const delayIndex = Math.min(
+        pollDelayIndex,
+        PAYMENT_STATUS_POLL_DELAYS_MS.length - 1,
+      );
+      pollDelayIndex = Math.min(
+        pollDelayIndex + 1,
+        PAYMENT_STATUS_POLL_DELAYS_MS.length - 1,
+      );
+      timerId = window.setTimeout(
+        checkStatus,
+        PAYMENT_STATUS_POLL_DELAYS_MS[delayIndex],
+      );
+    };
     const checkStatus = async () => {
+      if (
+        !active
+        || document.visibilityState === 'hidden'
+        || requestInProgress
+      ) return;
+
+      requestInProgress = true;
       try {
         const status = await getMercadoPagoPaymentStatus(payment.bookingId, payment.checkoutToken);
         if (active) {
@@ -485,14 +533,29 @@ function ClientPage({ client, initialClientLoading = false }) {
         if (active) {
           setPaymentState((current) => ({ ...current, error: statusError.message }));
         }
+      } finally {
+        requestInProgress = false;
+        scheduleNextCheck();
       }
     };
 
     checkStatus();
-    const timer = window.setInterval(checkStatus, 3000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        window.clearTimeout(timerId);
+        return;
+      }
+
+      if (requestInProgress) return;
+      window.clearTimeout(timerId);
+      pollDelayIndex = 0;
+      checkStatus();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [
     client.slug,
@@ -636,13 +699,14 @@ function ClientPage({ client, initialClientLoading = false }) {
   const hasTripsForSelectedDate = tripsForSelectedDate.some((trip) => (
     selectedRouteKey === null || getRouteKey(trip.route) === selectedRouteKey
   ));
-  const canContinueToPayment = !customerIdentity.checking
-    && !cancellationPolicyState.loading
-    && !cancellationPolicyState.error
-    && acceptedCancellationPolicyVersion === cancellationPolicyState.policy?.version
+  const canContinueToReview = !customerIdentity.checking
     && Boolean(formData.nome.trim())
     && Boolean(formData.telefone.trim())
     && isValidEmail(customerIdentity.email || formData.email);
+  const canContinueToPayment = canContinueToReview
+    && !cancellationPolicyState.loading
+    && !cancellationPolicyState.error
+    && acceptedCancellationPolicyVersion === cancellationPolicyState.policy?.version;
 
   const handleApplyPromotion = async () => {
     setPromotionState({ validating: true, error: '', message: '' });
@@ -707,12 +771,23 @@ function ClientPage({ client, initialClientLoading = false }) {
     }
 
     if (bookingFormStep === 'details') {
+      setBookingFormStep('review');
+      return;
+    }
+
+    if (bookingFormStep === 'review') {
       try {
         const latestPolicy = await getPublicCancellationPolicy(client.slug);
+        const policyChanged = cancellationPolicyState.policy
+          && latestPolicy.version !== cancellationPolicyState.policy.version;
         setCancellationPolicyState({ policy: latestPolicy, error: '', loading: false });
-        if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
+        if (policyChanged) {
           setAcceptedCancellationPolicyVersion(null);
           setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
+          return;
+        }
+        if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
+          setBookingError('Leia e aceite a política de cancelamento antes de continuar.');
           return;
         }
       } catch (policyError) {
@@ -733,7 +808,7 @@ function ClientPage({ client, initialClientLoading = false }) {
       setCancellationPolicyState({ policy: latestPolicy, error: '', loading: false });
       if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
         setAcceptedCancellationPolicyVersion(null);
-        setBookingFormStep('details');
+        setBookingFormStep('review');
         setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
         return;
       }
@@ -788,7 +863,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           discountType: payment.promotionDiscountType,
           discountValue: Number(payment.promotionDiscountValue),
         }));
-        setBookingFormStep('details');
+        setBookingFormStep('review');
         setPromotionState({
           validating: false,
           error: '',
@@ -810,7 +885,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           loading: false,
         });
         setAcceptedCancellationPolicyVersion(null);
-        setBookingFormStep('details');
+        setBookingFormStep('review');
         setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
         checkoutRequestIdRef.current = null;
         return;
@@ -1215,16 +1290,20 @@ function ClientPage({ client, initialClientLoading = false }) {
                       ? 'Pagamento com cartão'
                       : 'Pagamento via Pix'
                   : bookingFormStep === 'payment'
-                    ? 'Forma de pagamento'
+                    ? estimatedPayableTotal === 0 ? 'Confirmar reserva' : 'Forma de pagamento'
+                    : bookingFormStep === 'review'
+                        ? 'Cupom e regras'
                     : 'Solicitar agendamento'}
               </h2>
               {!paymentState.payment && (
                 <p aria-live="polite">
                   {bookingFormStep === 'details'
-                    ? 'Etapa 1 de 2 · Dados do passageiro'
-                    : estimatedPayableTotal === 0
-                      ? 'Etapa 2 de 2 · Confirmação'
-                      : 'Etapa 2 de 2 · Forma de pagamento'}
+                    ? 'Etapa 1 de 3 · Dados do passageiro'
+                    : bookingFormStep === 'review'
+                      ? 'Etapa 2 de 3 · Cupom e regras de cancelamento'
+                      : estimatedPayableTotal === 0
+                        ? 'Etapa 3 de 3 · Confirmação'
+                        : 'Etapa 3 de 3 · Forma de pagamento'}
                 </p>
               )}
             </div>
@@ -1268,10 +1347,11 @@ function ClientPage({ client, initialClientLoading = false }) {
                           <div>
                             <dt>Passageiros</dt>
                             <dd>
-                              {paymentState.payment.bookingSummary.passengerCount}{' '}
-                              {paymentState.payment.bookingSummary.passengerCount === 1
-                                ? 'passageiro'
-                                : 'passageiros'}
+                              {formatCountLabel(
+                                paymentState.payment.bookingSummary.passengerCount,
+                                'passageiro',
+                                'passageiros',
+                              )}
                             </dd>
                           </div>
                           {paymentState.payment.bookingSummary.unitPrice !== null && (
@@ -1446,13 +1526,13 @@ function ClientPage({ client, initialClientLoading = false }) {
                 {estimatedTotal !== null && (
                   <p><strong>Subtotal:</strong> {formatCurrencyValue(estimatedTotal)}</p>
                 )}
-                {appliedPromotion && (
+                {bookingFormStep !== 'details' && appliedPromotion && (
                   <>
                     <p><strong>Cupom:</strong> {appliedPromotion.code}</p>
                     <p><strong>Desconto:</strong> -{formatCurrencyValue(promotionDiscount)}</p>
                   </>
                 )}
-                {estimatedPayableTotal !== null && (
+                {bookingFormStep !== 'details' && estimatedPayableTotal !== null && (
                   <p><strong>Total estimado:</strong> {formatCurrencyValue(estimatedPayableTotal)}</p>
                 )}
               </div>
@@ -1465,65 +1545,6 @@ function ClientPage({ client, initialClientLoading = false }) {
               )}
               {customerProfileStorageError && (
                 <ManagementError message={customerProfileStorageError} />
-              )}
-              {bookingFormStep === 'details' && (
-                <section className="cancellation-policy-acceptance">
-                  {cancellationPolicyState.policy ? (
-                    <SectionHeading
-                      as="h3"
-                      label="Política de cancelamento"
-                      info={formatCancellationPolicy(cancellationPolicyState.policy)}
-                    >
-                      Política de cancelamento
-                    </SectionHeading>
-                  ) : (
-                    <h3>Política de cancelamento</h3>
-                  )}
-                  {cancellationPolicyState.loading ? (
-                    <p role="status">Carregando política de cancelamento...</p>
-                  ) : cancellationPolicyState.error ? (
-                    <ManagementError message={`Não foi possível carregar a política: ${cancellationPolicyState.error}`} />
-                  ) : cancellationPolicyState.policy ? (
-                    <>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={acceptedCancellationPolicyVersion === cancellationPolicyState.policy.version}
-                          onChange={(event) => {
-                            setAcceptedCancellationPolicyVersion(
-                              event.target.checked
-                                ? cancellationPolicyState.policy.version
-                                : null,
-                            );
-                            setBookingError('');
-                          }}
-                        />
-                        Li e aceito a política de cancelamento desta reserva.
-                      </label>
-                    </>
-                  ) : null}
-                </section>
-              )}
-              {appliedPromotion && (
-                <div className="promotion-coupon__summary" role="status">
-                  <strong>Cupom {appliedPromotion.code} aplicado</strong>
-                  {estimatedTotal !== null && (
-                    <span>Subtotal: {formatCurrencyValue(estimatedTotal)}</span>
-                  )}
-                  <span>Desconto: -{formatCurrencyValue(promotionDiscount)}</span>
-                  {estimatedPayableTotal !== null && (
-                    <span>Total: {formatCurrencyValue(estimatedPayableTotal)}</span>
-                  )}
-                  {bookingFormStep === 'details' && (
-                    <button
-                      className="promotion-coupon__remove"
-                      type="button"
-                      onClick={handleRemovePromotion}
-                    >
-                      Remover cupom
-                    </button>
-                  )}
-                </div>
               )}
               {bookingFormStep === 'details' ? (
                 <>
@@ -1640,6 +1661,18 @@ function ClientPage({ client, initialClientLoading = false }) {
                     </div>
                   </div>
 
+                  <label>
+                    Observação
+                    <textarea
+                      name="observacao"
+                      value={formData.observacao}
+                      onChange={handleChange}
+                      placeholder="Alguma informação adicional?"
+                    />
+                  </label>
+                </>
+              ) : bookingFormStep === 'review' ? (
+                <>
                   <div className="promotion-coupon">
                     <label className="promotion-coupon__field">
                       Cupom promocional
@@ -1682,25 +1715,58 @@ function ClientPage({ client, initialClientLoading = false }) {
                     )}
                   </div>
 
-                  <label>
-                    Observação
-                    <textarea
-                      name="observacao"
-                      value={formData.observacao}
-                      onChange={handleChange}
-                      placeholder="Alguma informação adicional?"
-                    />
-                  </label>
+                  {appliedPromotion && (
+                    <div className="promotion-coupon__summary" role="status">
+                      <strong>Cupom {appliedPromotion.code} aplicado</strong>
+                      {estimatedTotal !== null && (
+                        <span>Subtotal: {formatCurrencyValue(estimatedTotal)}</span>
+                      )}
+                      <span>Desconto: -{formatCurrencyValue(promotionDiscount)}</span>
+                      {estimatedPayableTotal !== null && (
+                        <span>Total: {formatCurrencyValue(estimatedPayableTotal)}</span>
+                      )}
+                      <button
+                        className="promotion-coupon__remove"
+                        type="button"
+                        onClick={handleRemovePromotion}
+                      >
+                        Remover cupom
+                      </button>
+                    </div>
+                  )}
+
+                  <section className="cancellation-policy-acceptance">
+                    <h3>Regras de cancelamento</h3>
+                    {cancellationPolicyState.loading ? (
+                      <p role="status">Carregando política de cancelamento...</p>
+                    ) : cancellationPolicyState.error ? (
+                      <ManagementError message={`Não foi possível carregar a política: ${cancellationPolicyState.error}`} />
+                    ) : cancellationPolicyState.policy ? (
+                      <>
+                        <p>
+                          {formatCancellationPolicyNotice(cancellationPolicyState.policy)}
+                        </p>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={acceptedCancellationPolicyVersion === cancellationPolicyState.policy.version}
+                            onChange={(event) => {
+                              setAcceptedCancellationPolicyVersion(
+                                event.target.checked
+                                  ? cancellationPolicyState.policy.version
+                                  : null,
+                              );
+                              setBookingError('');
+                            }}
+                          />
+                          Li e aceito as regras de cancelamento desta reserva.
+                        </label>
+                      </>
+                    ) : null}
+                  </section>
                 </>
               ) : (
                 <>
-                  <button
-                    className="button button--secondary"
-                    type="button"
-                    onClick={() => setBookingFormStep('details')}
-                  >
-                    Voltar para os dados e cupom
-                  </button>
                   {estimatedPayableTotal === 0 ? (
                     <p className="promotion-coupon__summary" role="status">
                       O cupom cobre o total da reserva. Não será solicitado pagamento.
@@ -1764,33 +1830,55 @@ function ClientPage({ client, initialClientLoading = false }) {
                     type="submit"
                     className="button button--primary"
                     disabled={
-                      !canContinueToPayment
+                      !canContinueToReview
                       || isSelectedTripDeparturePassed
                       || promotionState.validating
                     }
                   >
-                    {estimatedPayableTotal === 0
-                      ? 'Continuar para confirmar'
-                      : 'Continuar para pagamento'}
+                    Continuar para cupom e regras
                   </button>
-                ) : (
+                ) : bookingFormStep === 'review' ? (
                   <button
                     type="submit"
                     className="button button--primary"
                     disabled={
-                      isSubmittingBooking
-                      || !canContinueToPayment
+                      !canContinueToPayment
+                      || promotionState.validating
                       || isSelectedTripDeparturePassed
                     }
                   >
-                    {isSubmittingBooking
-                      ? 'Preparando pagamento...'
-                      : estimatedPayableTotal === 0
-                        ? 'Confirmar reserva sem pagamento'
-                      : selectedPaymentMethod === 'credit_card'
-                        ? 'Pagar com cartão'
-                        : 'Gerar Pix'}
+                    Continuar para pagamento
                   </button>
+                ) : (
+                  <>
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      onClick={() => {
+                        setBookingFormStep('review');
+                        setBookingError('');
+                      }}
+                    >
+                      Voltar para cupom e regras
+                    </button>
+                    <button
+                      type="submit"
+                      className="button button--primary"
+                      disabled={
+                        isSubmittingBooking
+                        || !canContinueToPayment
+                        || isSelectedTripDeparturePassed
+                      }
+                    >
+                      {isSubmittingBooking
+                        ? 'Preparando pagamento...'
+                        : estimatedPayableTotal === 0
+                          ? 'Confirmar reserva sem pagamento'
+                          : selectedPaymentMethod === 'credit_card'
+                            ? 'Pagar com cartão'
+                            : 'Gerar Pix'}
+                    </button>
+                  </>
                 )}
               </div>
             </form>

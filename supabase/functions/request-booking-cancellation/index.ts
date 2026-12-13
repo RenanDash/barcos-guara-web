@@ -20,6 +20,7 @@ function publicCancellationResult(cancellation: Record<string, unknown>) {
     actualRefundAmount: cancellation.actual_refund_amount,
     paymentMode: cancellation.payment_mode,
     failureReason: cancellation.failure_reason,
+    source: cancellation.source,
   };
 }
 
@@ -33,7 +34,7 @@ function getProviderRefundStatus(status: string) {
 async function loadCancellation(admin: ReturnType<typeof createAdminClient>, cancellationId: string) {
   const { data: cancellation, error: cancellationError } = await admin
     .from("booking_cancellations")
-    .select("id, booking_id, client_slug, status, refund_amount, payment_mode, provider_refund_id")
+    .select("id, booking_id, client_slug, status, refund_amount, payment_mode, provider_refund_id, source")
     .eq("id", cancellationId)
     .single();
   if (cancellationError) throw new Error("Não foi possível carregar a solicitação de cancelamento.");
@@ -71,9 +72,14 @@ async function processAutomaticRefund(
   admin: ReturnType<typeof createAdminClient>,
   user: { id: string; email?: string },
   cancellationId: string,
+  managerClientSlug?: string,
 ) {
   const { cancellation, booking } = await loadCancellation(admin, cancellationId);
-  if (booking.customer_email.toLowerCase() !== user.email?.toLowerCase()) {
+  if (
+    managerClientSlug
+      ? booking.client_slug !== managerClientSlug
+      : booking.customer_email.toLowerCase() !== user.email?.toLowerCase()
+  ) {
     throw new Error("A reserva não pertence à conta autenticada.");
   }
   if (cancellation.status !== "refund_pending" || cancellation.payment_mode !== "automatic") {
@@ -295,11 +301,117 @@ Deno.serve(async (request) => {
     const { data: { user }, error: authError } = await admin.auth.getUser(
       authorization.slice("Bearer ".length),
     );
-    if (authError || !user?.email || !user.email_confirmed_at) {
-      return jsonResponse({ error: "Confirme o e-mail da sua conta para solicitar um cancelamento." }, 401);
+    if (authError || !user) {
+      return jsonResponse({ error: "Entre na sua conta para solicitar um cancelamento." }, 401);
     }
 
     const body = await request.json();
+    if (body?.action === "reopen-manager-trip") {
+      const clientSlug = String(body.clientSlug ?? "");
+      const cancellationId = String(body.cancellationId ?? "");
+      const delayHours = Number(body.delayHours);
+      if (
+        !clientSlug
+        || clientSlug.length > 80
+        || !uuidPattern.test(cancellationId)
+        || !Number.isInteger(delayHours)
+        || delayHours < 1
+        || delayHours > 6
+      ) {
+        return jsonResponse({ error: "Dados para reabrir a viagem inválidos." }, 400);
+      }
+
+      const { data: profile, error: profileError } = await admin
+        .from("manager_profiles")
+        .select("client_slug")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profileError) throw new Error("Não foi possível verificar o acesso do gerente.");
+      if (profile?.client_slug !== clientSlug) {
+        return jsonResponse({ error: "Sua conta não pode reabrir viagens deste cliente." }, 403);
+      }
+
+      const { data: reopening, error: reopeningError } = await admin.rpc(
+        "reopen_manager_trip_departure",
+        {
+          p_client_slug: clientSlug,
+          p_cancellation_id: cancellationId,
+          p_delay_hours: delayHours,
+          p_manager_id: user.id,
+        },
+      );
+      if (reopeningError) {
+        return jsonResponse(
+          { error: reopeningError.message },
+          reopeningError.code === "42501" ? 403 : 400,
+        );
+      }
+      return jsonResponse(reopening);
+    }
+
+    if (body?.action === "cancel-manager-trip") {
+      const clientSlug = String(body.clientSlug ?? "");
+      const tripId = String(body.tripId ?? "");
+      const tripKind = String(body.tripKind ?? "");
+      const travelDate = String(body.travelDate ?? "");
+      if (
+        !clientSlug
+        || clientSlug.length > 80
+        || !tripId
+        || tripId.length > 80
+        || !["weekly", "tour", "special"].includes(tripKind)
+        || !/^\d{4}-\d{2}-\d{2}$/.test(travelDate)
+      ) {
+        return jsonResponse({ error: "Dados da viagem a cancelar inválidos." }, 400);
+      }
+
+      const { data: profile, error: profileError } = await admin
+        .from("manager_profiles")
+        .select("client_slug")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profileError) throw new Error("Não foi possível verificar o acesso do gerente.");
+      if (profile?.client_slug !== clientSlug) {
+        return jsonResponse({ error: "Sua conta não pode cancelar viagens deste cliente." }, 403);
+      }
+
+      const { data: cancellation, error: cancellationError } = await admin.rpc(
+        "cancel_manager_trip_departure",
+        {
+          p_client_slug: clientSlug,
+          p_trip_id: tripId,
+          p_trip_kind: tripKind,
+          p_travel_date: travelDate,
+          p_manager_id: user.id,
+        },
+      );
+      if (cancellationError) {
+        return jsonResponse(
+          { error: cancellationError.message },
+          cancellationError.code === "42501" ? 403 : cancellationError.code === "P0001" ? 409 : 400,
+        );
+      }
+
+      const refunds: Array<Record<string, unknown>> = [];
+      for (const request of cancellation.cancellations ?? []) {
+        if (request.status !== "refund_pending" || request.paymentMode !== "automatic") continue;
+        try {
+          refunds.push(await processAutomaticRefund(admin, user, request.id, clientSlug));
+        } catch {
+          return jsonResponse({
+            error: "A viagem foi cancelada, mas não foi possível confirmar todos os reembolsos. Atualize o histórico e confira as devoluções pendentes.",
+            tripCancellationId: cancellation.tripCancellationId,
+          }, 502);
+        }
+      }
+
+      return jsonResponse({ ...cancellation, refunds });
+    }
+
+    if (!user.email || !user.email_confirmed_at) {
+      return jsonResponse({ error: "Confirme o e-mail da sua conta para solicitar um cancelamento." }, 401);
+    }
+
     if (body?.action === "resume") {
       const cancellationId = String(body.cancellationId ?? "");
       if (!uuidPattern.test(cancellationId)) {

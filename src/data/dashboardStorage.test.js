@@ -7,7 +7,17 @@ import {
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
   summarizeUpcomingTrips,
+  sumMercadoPagoFeeCents,
 } from './dashboardSummary.js';
+
+test('sums reported Mercado Pago fees and ignores missing or invalid values', () => {
+  assert.equal(sumMercadoPagoFeeCents([
+    { mercadopago_fee_amount: '1.25' },
+    { mercadopago_fee_amount: 0.8 },
+    { mercadopago_fee_amount: null },
+    { mercadopago_fee_amount: 'invalid' },
+  ]), 205);
+});
 
 test('paid summary counts passengers and excludes unknown amounts from revenue', () => {
   const summary = summarizePaidPayments([

@@ -84,6 +84,29 @@ export async function signInManager(username, password) {
   return client.client_slug;
 }
 
+export async function updateManagerPassword(currentPassword, newPassword) {
+  const supabase = getSupabase();
+  const managerSlug = await getManagerSlug();
+  if (!managerSlug) {
+    throw new Error('A conta autenticada não está vinculada a um gerente.');
+  }
+
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  throwOnError(userError);
+  if (!user?.email) {
+    throw new Error('Não foi possível identificar a conta do gerente.');
+  }
+
+  const { error: reauthenticationError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  throwOnError(reauthenticationError);
+
+  const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+  throwOnError(updateError);
+}
+
 export async function signInManagerWithGoogle() {
   const { error } = await getSupabase().auth.signInWithOAuth({
     provider: 'google',

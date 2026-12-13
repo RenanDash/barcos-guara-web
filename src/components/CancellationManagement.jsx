@@ -11,6 +11,7 @@ import {
   formatCancellationPolicy,
   getCancellationStatusLabel,
 } from '../data/cancellationRules';
+import { formatCountLabel } from '../data/countLabel';
 
 function formatCurrency(value) {
   if (value === null || value === undefined) return 'Valor a analisar';
@@ -189,10 +190,10 @@ function CancellationManagement({ clientSlug }) {
       <section className="cancellation-management__section">
         <SectionHeading
           as="h3"
-          label="Política para novas reservas"
-          info="O passageiro pode cancelar até o horário do embarque. Sem reembolso configurado, o reembolso é R$ 0,00. A política salva vale somente para novas reservas."
+          label="Regra atual de cancelamento"
+          info="A regra atual é usada para calcular o reembolso de todas as reservas, inclusive as já realizadas. Sem regra configurada, o reembolso é R$ 0,00."
         >
-          Política para novas reservas
+          Regra atual de cancelamento
         </SectionHeading>
         {loadingPolicy ? (
           <p className="management-empty" role="status">Carregando política...</p>
@@ -301,11 +302,14 @@ function CancellationManagement({ clientSlug }) {
                 <strong>{request.customerName || 'Passageiro'}</strong>
                 <span>{request.route} · {formatTravelDate(request.travelDate)} · {request.departure}</span>
                 <span>
-                  {request.passengerCount} passagem(ns)
+                  {formatCountLabel(request.passengerCount, 'passagem', 'passagens')}
                   {request.seatNumbers?.length
                     ? ` · lugares ${request.seatNumbers.join(', ')}`
                     : ''}
                 </span>
+                {request.source === 'manager_trip' && (
+                  <span>Cancelamento da viagem pela empresa</span>
+                )}
                 <span>Reembolso esperado: {formatCurrency(request.refundAmount)}</span>
                 {request.failureReason && (
                   <ManagementError message={request.failureReason} />
