@@ -688,6 +688,18 @@ img {
   margin: 0;
 }
 
+.customer-portal-page .section-head__title-row h1 {
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.customer-portal-page .section-head__title-row {
+  justify-content: center;
+}
+
 .section-head h2 {
   margin: 0 0 7px;
   font-size: clamp(1.45rem, 2.8vw, 2rem);

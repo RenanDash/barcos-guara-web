@@ -64,19 +64,22 @@ export async function updateCustomerPassword(password) {
   return data.user;
 }
 
-export async function getVerifiedCustomerBookings() {
+export async function getVerifiedCustomerBookings(clientSlug = '') {
   const { data: { user }, error: userError } = await getCustomerSupabase().auth.getUser();
   throwOnError(userError);
   if (!user?.email || !user.email_confirmed_at) {
     throw new Error('Confirme seu e-mail para consultar as passagens.');
   }
 
-  const { data, error } = await getCustomerSupabase()
+  let bookingsQuery = getCustomerSupabase()
     .from('bookings')
     .select('id, booking_number, client_slug, travel_date, route, departure, passengers, payment_status, payment_method, payment_amount, created_at')
     .eq('customer_email', user.email.toLowerCase())
     .order('travel_date', { ascending: false })
     .order('departure');
+  if (clientSlug) bookingsQuery = bookingsQuery.eq('client_slug', clientSlug);
+
+  const { data, error } = await bookingsQuery;
   throwOnError(error);
   return data;
 }

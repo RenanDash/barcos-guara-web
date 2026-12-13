@@ -155,7 +155,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   }, [user, bookings.length]);
 
   const loadBookings = async () => {
-    const customerBookings = await getVerifiedCustomerBookings();
+    const customerBookings = await getVerifiedCustomerBookings(clientSlug);
     setBookings(customerBookings);
   };
 
@@ -320,7 +320,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
 
       refreshInProgress = true;
       setIsRefreshingBookings(true);
-      getVerifiedCustomerBookings()
+      getVerifiedCustomerBookings(clientSlug)
         .then(async (customerBookings) => {
           if (!active) return;
           setBookings(customerBookings);
@@ -593,6 +593,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
           <Link className="brand" to={clientHomePath}>
             <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
+            {client?.name && <span className="brand__client-name">{client.name}</span>}
           </Link>
           {user && !isPasswordRecovery && (
             <AccountMenu
@@ -672,7 +673,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
         </div>
       </header>
 
-      <main className="container management-page">
+      <main className="container management-page customer-portal-page">
         <section className="management-card">
           <div className="section-head">
             <SectionHeading

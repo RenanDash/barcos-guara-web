@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useParams,
+} from 'react-router-dom';
 import ClientPage from './pages/ClientPage';
 import LoginPage from './pages/LoginPage';
 import ManagementPage from './pages/ManagementPage';
@@ -9,6 +16,29 @@ import CustomerPortalPage from './pages/CustomerPortalPage';
 import LoadingScreen from './components/LoadingScreen';
 import { MANAGER_SESSION_KEY } from './data/managerAuth';
 import { getClients, getManagerSlug } from './data/supabaseData';
+
+function isCustomerNavigationPath(pathname) {
+  if (pathname === '/minhas-passagens') return true;
+  const segments = pathname.split('/').filter(Boolean);
+  return segments.length === 1 && !['login', 'gerenciamento'].includes(segments[0]);
+}
+
+function CustomerNavigationScrollReset() {
+  const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
+
+  useEffect(() => {
+    if (
+      previousPath.current !== pathname
+      && (isCustomerNavigationPath(previousPath.current) || isCustomerNavigationPath(pathname))
+    ) {
+      window.scrollTo(0, 0);
+    }
+    previousPath.current = pathname;
+  }, [pathname]);
+
+  return null;
+}
 
 function ClientRoute({ clients, loadingError, loading }) {
   const { clientSlug } = useParams();
@@ -108,6 +138,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <CustomerNavigationScrollReset />
       <Routes>
         <Route
           path="/"

@@ -690,7 +690,9 @@ function ClientPage({ client, initialClientLoading = false }) {
             <span className="brand__client-name">{client.name}</span>
           </Link>
           <nav className="nav">
-            <Link to="/minhas-passagens">Minhas passagens</Link>
+            <Link to={`/minhas-passagens?client=${encodeURIComponent(client.slug)}`}>
+              Minhas passagens
+            </Link>
           </nav>
         </div>
       </header>
