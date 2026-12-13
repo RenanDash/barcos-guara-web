@@ -1902,6 +1902,7 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
+  width: 100%;
   gap: 0;
   padding: 20px;
   border: 1px solid var(--border);
@@ -1910,16 +1911,6 @@ textarea {
   background: var(--card);
   box-shadow: 0 6px 18px rgba(28, 28, 30, 0.06);
   text-align: left;
-}
-
-.booking-dialog .schedule-item--ticket:hover,
-.booking-dialog .schedule-item--ticket:focus-visible {
-  border-color: var(--primary);
-}
-
-.booking-dialog .schedule-item--ticket:focus-visible {
-  outline: 3px solid rgba(0, 122, 255, 0.2);
-  outline-offset: 2px;
 }
 
 .schedule-item__journey {
@@ -2053,11 +2044,15 @@ textarea {
   min-height: 54px;
   margin-top: 18px;
   padding: 13px 18px;
+  border: 0;
   border-radius: 16px;
   color: var(--primary-foreground);
   background: linear-gradient(110deg, var(--primary), var(--primary-dark));
+  font: inherit;
   font-size: 1.05rem;
   font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, outline-color 0.18s ease;
   white-space: nowrap;
 }
 
@@ -2071,36 +2066,33 @@ textarea {
   stroke-width: 1.8;
 }
 
-.booking-dialog .schedule-item--ticket:hover .schedule-item__action,
-.booking-dialog .schedule-item--ticket:focus-visible .schedule-item__action {
+.schedule-item__action:hover:not(:disabled),
+.schedule-item__action:focus-visible:not(:disabled) {
   background: linear-gradient(110deg, var(--primary-dark), var(--primary));
 }
 
-.booking-dialog .schedule-item--ticket:disabled,
-.booking-dialog .schedule-item--ticket:disabled:hover,
-.booking-dialog .schedule-item--ticket:disabled:focus-visible {
+.schedule-item__action:disabled {
+  color: #fff;
+  background: #626267;
+  cursor: not-allowed;
+}
+
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable {
   border-color: #6e6e73;
   color: #fff;
   background: #6e6e73;
-  cursor: not-allowed;
-  transform: none;
 }
 
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__action {
-  color: #fff;
-  background: #626267;
-}
-
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__stop > span,
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-item,
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-item svg,
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__capacity,
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__fare > span,
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__connector {
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__stop > span,
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__trip-meta-item,
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__trip-meta-item svg,
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__capacity,
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__fare > span,
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__connector {
   color: #fff;
 }
 
-.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-divider {
+.booking-dialog .schedule-item--ticket.schedule-item--unavailable .schedule-item__trip-meta-divider {
   background: rgba(255, 255, 255, 0.35);
 }
 

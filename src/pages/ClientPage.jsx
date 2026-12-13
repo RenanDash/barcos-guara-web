@@ -891,21 +891,9 @@ function ClientPage({ client, initialClientLoading = false }) {
                   : 'Comprar passagem';
 
               return (
-                <button
-                  className={`schedule-item schedule-item--selectable schedule-item--ticket schedule-item--${trip.kind}`}
+                <article
+                  className={`schedule-item schedule-item--ticket schedule-item--${trip.kind}${isDeparturePassed || isAvailabilityUnavailable ? ' schedule-item--unavailable' : ''}`}
                   key={`${trip.kind}-${trip.route}-${trip.departure}`}
-                  type="button"
-                  disabled={isDeparturePassed || isAvailabilityUnavailable}
-                  onClick={() => {
-                    setSelectedTrip(trip);
-                    setBookingFormStep('details');
-                    setFormData((prev) => ({ ...prev, passageiros: '1' }));
-                    setShowBookingDetails(false);
-                    setBookingError('');
-                    setPaymentState({ payment: null, error: '', copied: false });
-                    setSelectedPaymentMethod('pix');
-                    setDialogStep('booking');
-                  }}
                 >
                   <span className="schedule-item__journey">
                     <span className="schedule-item__stop">
@@ -949,7 +937,21 @@ function ClientPage({ client, initialClientLoading = false }) {
                     </span>
                   </span>
 
-                  <span className="schedule-item__action">
+                  <button
+                    className="schedule-item__action"
+                    type="button"
+                    disabled={isDeparturePassed || isAvailabilityUnavailable}
+                    onClick={() => {
+                      setSelectedTrip(trip);
+                      setBookingFormStep('details');
+                      setFormData((prev) => ({ ...prev, passageiros: '1' }));
+                      setShowBookingDetails(false);
+                      setBookingError('');
+                      setPaymentState({ payment: null, error: '', copied: false });
+                      setSelectedPaymentMethod('pix');
+                      setDialogStep('booking');
+                    }}
+                  >
                     {purchaseActionLabel === 'Comprar passagem' && (
                       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                         <path d="M3 4h2l2.1 11.1a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 1.9-1.4L22 9H7" />
@@ -958,8 +960,8 @@ function ClientPage({ client, initialClientLoading = false }) {
                       </svg>
                     )}
                     {purchaseActionLabel}
-                  </span>
-                </button>
+                  </button>
+                </article>
               );
             });
 
