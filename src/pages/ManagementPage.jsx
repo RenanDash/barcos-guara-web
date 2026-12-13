@@ -1,8 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
+import ManagementError from '../components/ManagementError';
+import LoadingScreen from '../components/LoadingScreen';
+import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
-import { getScheduleConfig, saveScheduleConfig } from '../data/scheduleStorage';
+import {
+  getScheduleConfig,
+  saveScheduleConfig,
+} from '../data/scheduleStorage';
+import {
+  getScheduleTypeImage,
+  removeLegacyTripImages,
+} from '../data/scheduleTypeImages';
+import { formatTripTime } from '../data/scheduleTime';
 import { getBookings } from '../data/bookingStorage';
 import { getBoats, addBoat as createBoat } from '../data/boatStorage';
 import {
@@ -13,9 +25,14 @@ import {
   hasManagerGoogleIdentity,
   linkManagerGoogleIdentity,
   saveManagerPrimaryColor,
+  saveManagerWhatsAppNumber,
   signOutManager,
 } from '../data/supabaseData';
 import { DEFAULT_PRIMARY_COLOR, normalizePrimaryColor } from '../data/primaryColor';
+import {
+  formatWhatsAppNumberForInput,
+  normalizeWhatsAppNumber,
+} from '../data/whatsapp';
 import {
   EXPENSE_CATEGORIES,
   getExpenses,
@@ -28,6 +45,12 @@ import {
   formatCurrencyValue,
   parseCurrencyValue,
 } from '../data/inputMasks';
+import {
+  MAX_TRIP_IMAGE_SIZE_BYTES,
+  TRIP_IMAGE_ACCEPT,
+  removeTripImages,
+  uploadScheduleTypeImage,
+} from '../data/tripImageStorage';
 
 const WEEK_DAYS = [
   { value: 0, label: 'Dom' },
@@ -64,7 +87,13 @@ function formatBookingDate(date) {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
-function TripForm({ section, boats, trip: initialTrip, onSubmit, onCancel }) {
+function TripForm({
+  section,
+  boats,
+  trip: initialTrip,
+  onSubmit,
+  onCancel,
+}) {
   const [error, setError] = useState('');
   const [selectedBoatId, setSelectedBoatId] = useState(
     initialTrip?.boatId
@@ -206,7 +235,7 @@ function TripForm({ section, boats, trip: initialTrip, onSubmit, onCancel }) {
         </fieldset>
       )}
 
-      {error && <p className="management-error" role="alert">{error}</p>}
+      {error && <ManagementError message={error} />}
 
       <div className="dialog-actions">
         <button className="button button--secondary" type="button" onClick={onCancel}>
@@ -371,7 +400,7 @@ function ExpenseForm({ onSubmit, onCancel }) {
         />
       </label>
 
-      {error && <p className="management-error" role="alert">{error}</p>}
+      {error && <ManagementError message={error} />}
 
       <label className="expense-recurring-option">
         <input
@@ -403,8 +432,11 @@ function formatWeekdays(days) {
 function ManagementPage({ client, onLogout, onClientUpdate }) {
   const navigate = useNavigate();
   const dialogRef = useRef(null);
+  const typeImageInputRefs = useRef({});
   const [dialog, setDialog] = useState(null);
   const [state, setState] = useState({ config: null, error: '', loading: true });
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [savingTypeImage, setSavingTypeImage] = useState('');
   const [expenseState, setExpenseState] = useState({ expenses: [], error: '', loading: true });
   const [bookingState, setBookingState] = useState({ bookings: [], error: '', loading: true });
   const [boatState, setBoatState] = useState({ boats: [], error: '', loading: true });
@@ -421,6 +453,14 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     () => normalizePrimaryColor(client.primaryColor ?? DEFAULT_PRIMARY_COLOR),
   );
   const [primaryColorState, setPrimaryColorState] = useState({
+    saving: false,
+    error: '',
+    message: '',
+  });
+  const [whatsappNumber, setWhatsAppNumber] = useState(
+    () => formatWhatsAppNumberForInput(client.whatsappNumber),
+  );
+  const [whatsappState, setWhatsAppState] = useState({
     saving: false,
     error: '',
     message: '',
@@ -553,6 +593,38 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     }
   };
 
+  const handleSaveWhatsAppNumber = async () => {
+    const normalizedNumber = normalizeWhatsAppNumber(whatsappNumber);
+    if (whatsappNumber.trim() && !normalizedNumber) {
+      setWhatsAppState({
+        saving: false,
+        error: 'Informe um número com DDD, ou inclua + e o código do país.',
+        message: '',
+      });
+      return;
+    }
+
+    setWhatsAppState({ saving: true, error: '', message: '' });
+    try {
+      await saveManagerWhatsAppNumber(client.slug, normalizedNumber);
+      onClientUpdate({ ...client, whatsappNumber: normalizedNumber });
+      setWhatsAppNumber(formatWhatsAppNumberForInput(normalizedNumber));
+      setWhatsAppState({
+        saving: false,
+        error: '',
+        message: normalizedNumber
+          ? 'WhatsApp salvo e disponível na página do cliente.'
+          : 'Número do WhatsApp removido da página do cliente.',
+      });
+    } catch (saveError) {
+      setWhatsAppState({
+        saving: false,
+        error: `Não foi possível salvar o WhatsApp: ${saveError.message}`,
+        message: '',
+      });
+    }
+  };
+
   const connectMercadoPago = async () => {
     setError('');
     try {
@@ -582,7 +654,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     }));
     setMessage('Cadastro atualizado. Salve para aplicar os horários.');
     setError('');
-    setDialog({ mode: 'registration' });
+    setDialog({ mode: 'category', section });
   };
 
   const updateTrip = (section, trip) => {
@@ -597,7 +669,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     }));
     setMessage('Cadastro atualizado. Salve para aplicar os horários.');
     setError('');
-    setDialog({ mode: 'registration' });
+    setDialog({ mode: 'category', section });
   };
 
   const removeTrip = (section, tripId) => {
@@ -609,6 +681,104 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       },
     }));
     setMessage('Horário removido. Salve para aplicar a alteração.');
+  };
+
+  const persistTypeImage = async (section, image, uploadedImage = null) => {
+    let uploadedImageToClean = uploadedImage;
+    try {
+      const storedConfig = await getScheduleConfig(client);
+      const previousImage = storedConfig.typeImages?.[section] ?? null;
+      const typeImages = { ...(storedConfig.typeImages ?? {}) };
+      if (image) {
+        typeImages[section] = image;
+      } else {
+        delete typeImages[section];
+      }
+
+      const { config: cleanConfig, imagePaths: legacyImagePaths } = removeLegacyTripImages(storedConfig);
+      const nextConfig = {
+        ...cleanConfig,
+        typeImages,
+      };
+      await saveScheduleConfig(client.slug, nextConfig);
+      uploadedImageToClean = null;
+      setState((current) => {
+        const { config: cleanCurrentConfig } = removeLegacyTripImages(current.config);
+        return {
+          ...current,
+          config: {
+            ...cleanCurrentConfig,
+            typeImages,
+          },
+        };
+      });
+      setError('');
+      setMessage(image
+        ? 'Imagem do tipo de viagem salva e exibida aos clientes.'
+        : 'Imagem do tipo de viagem removida.');
+
+      const currentImagePaths = new Set([
+        ...Object.values(typeImages).map((storedImage) => storedImage?.imagePath),
+      ].filter(Boolean));
+      const imagePathsToRemove = [
+        ...legacyImagePaths,
+        previousImage?.imagePath,
+      ].filter((path, index, paths) => (
+        path
+        && paths.indexOf(path) === index
+        && path !== image?.imagePath
+        && !currentImagePaths.has(path)
+      ));
+      try {
+        await removeTripImages(imagePathsToRemove);
+      } catch (cleanupError) {
+        setError(`Imagem salva, mas não foi possível remover uma imagem antiga: ${cleanupError.message}`);
+      }
+    } catch (saveError) {
+      let cleanupMessage = '';
+      if (uploadedImageToClean?.imagePath) {
+        try {
+          await removeTripImages([uploadedImageToClean.imagePath]);
+        } catch (cleanupError) {
+          cleanupMessage = ` Não foi possível remover a imagem enviada: ${cleanupError.message}`;
+        }
+      }
+      setError(`Não foi possível salvar a imagem do tipo de viagem: ${saveError.message}${cleanupMessage}`);
+    }
+  };
+
+  const handleTypeImageUpload = async (section, event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    setError('');
+    setMessage('');
+    setIsSavingSchedule(true);
+    setSavingTypeImage(section);
+    try {
+      const uploadedImage = await uploadScheduleTypeImage(client.slug, section, file);
+      await persistTypeImage(section, uploadedImage, uploadedImage);
+    } catch (uploadError) {
+      setError(`Não foi possível enviar a imagem: ${uploadError.message}`);
+    } finally {
+      setIsSavingSchedule(false);
+      setSavingTypeImage('');
+    }
+  };
+
+  const handleTypeImageRemoval = async (section) => {
+    setError('');
+    setMessage('');
+    setIsSavingSchedule(true);
+    setSavingTypeImage(section);
+    try {
+      await persistTypeImage(section, null);
+    } finally {
+      setIsSavingSchedule(false);
+      setSavingTypeImage('');
+    }
   };
 
   const addBoat = async (boat) => {
@@ -623,7 +793,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       setBoatState({ boats, error: '' });
       setError('');
       setMessage('Embarcação salva no banco de dados.');
-      setDialog({ mode: 'registration' });
+      setDialog({ mode: 'boats' });
     } catch (saveError) {
       setError(`Não foi possível salvar o barco: ${saveError.message}`);
     }
@@ -690,13 +860,37 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       return;
     }
 
+    const { config: configWithoutLegacyImages, imagePaths: legacyImagePaths } = removeLegacyTripImages(state.config);
+    const savedConfig = {
+      ...configWithoutLegacyImages,
+      typeImages: { ...(configWithoutLegacyImages.typeImages ?? {}) },
+    };
+    setIsSavingSchedule(true);
     try {
-      await saveScheduleConfig(client.slug, state.config);
+      await saveScheduleConfig(client.slug, savedConfig);
+      setState((current) => ({ ...current, config: savedConfig }));
       setMessage('Horários salvos no banco de dados.');
+
+      const currentImagePaths = new Set(Object.values(savedConfig.typeImages)
+        .map((image) => image?.imagePath)
+        .filter(Boolean));
+      try {
+        await removeTripImages(
+          [...new Set(legacyImagePaths)].filter((path) => !currentImagePaths.has(path)),
+        );
+      } catch (cleanupError) {
+        setError(`Horários salvos, mas não foi possível remover imagens antigas de viagem: ${cleanupError.message}`);
+      }
     } catch (saveError) {
       setError(`Não foi possível salvar os horários: ${saveError.message}`);
+    } finally {
+      setIsSavingSchedule(false);
     }
   };
+
+  if (state.loading) {
+    return <LoadingScreen message="Carregando dados..." />;
+  }
 
   if (!state.config) {
     return (
@@ -704,13 +898,15 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         <main className="container management-page">
           <section className="management-card">
             <div className="section-head">
-              <h2>Login com Google</h2>
-              <p>Entre primeiro com sua senha atual e vincule sua própria conta Google.</p>
+              <SectionHeading
+                label="Login com Google"
+                info="Entre primeiro com sua senha atual e vincule sua própria conta Google."
+              >
+                Login com Google
+              </SectionHeading>
             </div>
             {googleState.error ? (
-              <p className="management-error" role="alert">
-                Não foi possível verificar o vínculo Google: {googleState.error}
-              </p>
+              <ManagementError message={`Não foi possível verificar o vínculo Google: ${googleState.error}`} />
             ) : googleState.linked ? (
               <p className="management-success" role="status">Conta Google vinculada.</p>
             ) : (
@@ -731,9 +927,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           </section>
 
           <section className="management-card">
-            {state.loading
-              ? <p>Carregando dados...</p>
-              : <p className="management-error" role="alert">{state.error}</p>}
+            <ManagementError message={state.error} />
           </section>
         </main>
         <BrandFooter />
@@ -742,7 +936,10 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   }
 
   const dialogSection = dialog?.section ? SECTIONS[dialog.section] : null;
-  const dialogTrips = dialog?.section ? state.config[dialog.section] : [];
+  const dialogTrips = dialogSection ? state.config[dialog.section] : [];
+  const dialogTypeImage = dialog?.section
+    ? getScheduleTypeImage(state.config, dialog.section)
+    : null;
   const editingTrip = dialog?.mode === 'edit'
     ? dialogTrips.find((trip) => trip.id === dialog.tripId)
     : null;
@@ -754,6 +951,18 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     todayValue(),
   );
   const monthExpensesTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
+  const expenseGroups = [
+    {
+      type: 'recurring',
+      title: 'Gastos recorrentes',
+      expenses: expenseState.expenses.filter((expense) => expense.recurring),
+    },
+    {
+      type: 'additional',
+      title: 'Gastos adicionais',
+      expenses: expenseState.expenses.filter((expense) => !expense.recurring),
+    },
+  ].filter((group) => group.expenses.length > 0);
   const paymentStatusLabels = {
     not_required: 'Reserva sem cobrança online',
     pending: 'Aguardando pagamento',
@@ -789,6 +998,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     first.date.localeCompare(second.date) || first.departure.localeCompare(second.departure)
   ));
   const tripKindLabels = { weekly: 'Horário fixo', tour: 'Passeio', special: 'Data especial' };
+  const isWhatsAppConnected = Boolean(normalizeWhatsAppNumber(client.whatsappNumber));
 
   return (
     <div className="app-shell">
@@ -805,57 +1015,66 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <Link className="management-nav__client" to={`/${client.slug}`}>
               Visualizar
             </Link>
-            <button className="button button--secondary" type="button" onClick={handleLogout}>
-              Sair
-            </button>
+            <AccountMenu name={client.name} onSignOut={handleLogout} />
           </nav>
         </div>
       </header>
 
       <main className="container management-page">
-        <div className="management-title">
+        <section className="management-card management-card--compact-heading">
           <div className="section-head">
-            <h1>Gerenciamento · {client.name}</h1>
-            <p>Gerencie cadastros, viagens e gastos em um só lugar.</p>
-          </div>
-        </div>
-
-        <section className="management-card">
-          <div className="section-head">
-            <h2>Receber pagamentos via Pix e cartão</h2>
-            <p>Conecte a conta Mercado Pago que receberá as reservas deste cliente.</p>
+            <SectionHeading
+              label="Mercado Pago"
+              info="Conecte a conta Mercado Pago que receberá as reservas deste cliente."
+            >
+              Mercado Pago
+            </SectionHeading>
           </div>
           {mercadoPagoState.loading ? (
             <p>Verificando conexão...</p>
           ) : mercadoPagoState.error ? (
-            <p className="management-error" role="alert">
-              Não foi possível verificar a conta: {mercadoPagoState.error}
-            </p>
+            <ManagementError message={`Não foi possível verificar a conta: ${mercadoPagoState.error}`} />
           ) : mercadoPagoState.connected ? (
-            <p className="management-success" role="status">
-              Conta Mercado Pago conectada (ID {mercadoPagoState.accountId}).
+            <p className="management-payment-status management-payment-status--connected" role="status">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+              <span>Conectado</span>
             </p>
           ) : (
-            <p>A conta ainda não foi conectada. As reservas pagas ficam desativadas até a conexão.</p>
+            <>
+              <p className="management-payment-status management-payment-status--disconnected" role="status">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+                <span>Não conectado</span>
+              </p>
+              <p>As reservas pagas ficam desativadas até a conexão.</p>
+            </>
           )}
-          <button
-            className="button button--primary"
-            type="button"
-            onClick={connectMercadoPago}
-            disabled={mercadoPagoState.loading}
-          >
-            {mercadoPagoState.connected ? 'Trocar conta Mercado Pago' : 'Conectar Mercado Pago'}
-          </button>
+          <div className="management-card__actions">
+            <button
+              className="button button--primary"
+              type="button"
+              onClick={connectMercadoPago}
+              disabled={mercadoPagoState.loading}
+            >
+              {mercadoPagoState.connected ? 'Trocar conta Mercado Pago' : 'Conectar Mercado Pago'}
+            </button>
+          </div>
         </section>
 
-        <section className="management-card">
+        <section className="management-card management-card--compact-heading">
           <div className="section-head">
-            <h2>Cor principal da página</h2>
-            <p>Escolha a cor dos botões e destaques na página pública do seu cliente.</p>
+            <SectionHeading
+              label="Cor principal"
+              info="Escolha a cor dos botões e destaques na página pública do seu cliente."
+            >
+              Cor principal
+            </SectionHeading>
           </div>
           <div className="management-color-setting">
             <label className="management-color-picker">
-              <span>Escolha uma cor</span>
               <span className="management-color-picker__control">
                 <input
                   type="color"
@@ -867,6 +1086,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                 <output>{primaryColor.toUpperCase()}</output>
               </span>
             </label>
+          </div>
+          <div className="management-card__actions">
             <button
               className="button button--primary"
               type="button"
@@ -877,10 +1098,65 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             </button>
           </div>
           {primaryColorState.error && (
-            <p className="management-error" role="alert">{primaryColorState.error}</p>
+            <ManagementError message={primaryColorState.error} />
           )}
           {primaryColorState.message && (
             <p className="management-success" role="status">{primaryColorState.message}</p>
+          )}
+        </section>
+
+        <section className="management-card management-card--compact-heading">
+          <div className="section-head">
+            <SectionHeading
+              label="WhatsApp"
+              info="Adicione um número para os clientes entrarem em contato com a empresa."
+            >
+              WhatsApp
+            </SectionHeading>
+          </div>
+          <p
+            className={`management-payment-status management-payment-status--${isWhatsAppConnected ? 'connected' : 'disconnected'}`}
+            role="status"
+          >
+            {isWhatsAppConnected ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            )}
+            <span>{isWhatsAppConnected ? 'Conectado' : 'Não conectado'}</span>
+          </p>
+          <div className="management-whatsapp-setting">
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              aria-label="Número de WhatsApp da empresa"
+              value={whatsappNumber}
+              placeholder="(11) 99999-9999"
+              disabled={whatsappState.saving}
+              onChange={(event) => {
+                setWhatsAppNumber(event.target.value);
+                setWhatsAppState({ saving: false, error: '', message: '' });
+              }}
+            />
+          </div>
+          <div className="management-card__actions">
+            <button
+              className="button button--primary"
+              type="button"
+              onClick={handleSaveWhatsAppNumber}
+              disabled={whatsappState.saving}
+            >
+              {whatsappState.saving ? 'Salvando...' : 'Salvar WhatsApp'}
+            </button>
+          </div>
+          {whatsappState.error && <ManagementError message={whatsappState.error} />}
+          {whatsappState.message && (
+            <p className="management-success" role="status">{whatsappState.message}</p>
           )}
         </section>
 
@@ -961,17 +1237,13 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           </Link>
         </nav>
 
-        {error && <p className="management-error" role="alert">{error}</p>}
+        {error && <ManagementError message={error} />}
         {message && <p className="management-success" role="status">{message}</p>}
         {bookingState.error && (
-          <p className="management-error" role="alert">
-            Não foi possível carregar as reservas: {bookingState.error}
-          </p>
+          <ManagementError message={`Não foi possível carregar as reservas: ${bookingState.error}`} />
         )}
         {expenseState.error && (
-          <p className="management-error" role="alert">
-            Não foi possível carregar os gastos: {expenseState.error}
-          </p>
+          <ManagementError message={`Não foi possível carregar os gastos: ${expenseState.error}`} />
         )}
       </main>
 
@@ -986,10 +1258,36 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       >
         {dialog && (
           <>
-            <div className="management-dialog__header">
+            <div className={`management-dialog__header${['category', 'list'].includes(dialog.mode) ? ' management-dialog__header--category' : ''}`}>
               <div className="section-head">
-                <h2>
+                <SectionHeading
+                  label="Descrição deste diálogo"
+                  usePortal={false}
+                  info={(
+                  <>
+                    {(dialog.mode === 'add' || dialog.mode === 'edit' || dialog.mode === 'expense-add')
+                      ? dialog.mode === 'edit'
+                        ? 'Altere os dados e salve o cadastro para aplicar as mudanças.'
+                        : 'Preencha os dados.'
+                      : dialog.mode === 'boat-add'
+                        ? 'Informe o nome do barco e a capacidade máxima de passageiros.'
+                        : dialog.mode === 'boats'
+                          ? 'Consulte os barcos cadastrados ou adicione uma embarcação.'
+                          : dialog.mode === 'category'
+                            ? 'Gerencie este tipo de viagem, incluindo a imagem exibida ao cliente.'
+                            : dialog.mode === 'bookings'
+                          ? 'Consulte passageiros, contatos e o status de pagamento de cada reserva.'
+                          : dialog.mode === 'registration'
+                            ? 'Escolha o cadastro que deseja gerenciar.'
+                            : dialog.mode === 'expenses'
+                              ? 'Registre e consulte os gastos da operação.'
+                              : 'Consulte e remova os lançamentos armazenados no banco de dados.'}
+                  </>
+                  )}
+                >
                   {dialog.mode === 'registration' && 'Cadastro'}
+                  {dialog.mode === 'boats' && 'Barcos'}
+                  {dialog.mode === 'category' && dialogSection.title}
                   {dialog.mode === 'boat-add' && 'Cadastrar embarcação'}
                   {dialog.mode === 'expenses' && 'Gastos'}
                   {dialog.mode === 'add' && `Adicionar ${dialogSection.singular}`}
@@ -998,22 +1296,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   {dialog.mode === 'expense-add' && 'Adicionar gasto'}
                   {dialog.mode === 'expense-list' && 'Gastos cadastrados'}
                   {dialog.mode === 'bookings' && 'Reservas por viagem'}
-                </h2>
-                <p>
-                  {(dialog.mode === 'add' || dialog.mode === 'edit' || dialog.mode === 'expense-add')
-                    ? dialog.mode === 'edit'
-                      ? 'Altere os dados e salve o cadastro para aplicar as mudanças.'
-                      : 'Preencha os dados.'
-                    : dialog.mode === 'boat-add'
-                      ? 'Informe o nome do barco e a capacidade máxima de passageiros.'
-                    : dialog.mode === 'bookings'
-                      ? 'Consulte passageiros, contatos e o status de pagamento de cada reserva.'
-                      : dialog.mode === 'registration'
-                        ? 'Cadastre e consulte horários semanais, passeios e datas especiais.'
-                        : dialog.mode === 'expenses'
-                          ? 'Registre e consulte os gastos da operação.'
-                          : 'Consulte e remova os lançamentos armazenados no banco de dados.'}
-                </p>
+                </SectionHeading>
               </div>
               <button
                 className="booking-dialog__close"
@@ -1025,116 +1308,229 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
               </button>
             </div>
 
-            {error && <p className="management-error" role="alert">{error}</p>}
+            {error && <ManagementError message={error} />}
             {message && <p className="management-success" role="status">{message}</p>}
 
             {dialog.mode === 'registration' ? (
               <>
-                <div className="management-registration-list">
-                  <section className="management-registration-item">
-                    <div>
-                      <strong>Embarcações</strong>
-                      <span>{boatState.boats.length} cadastradas · dados e contato</span>
-                    </div>
-                    <div className="management-category__actions">
-                      <button
-                        className="button button--primary"
-                        type="button"
-                        onClick={() => setDialog({ mode: 'boat-add' })}
-                        disabled={Boolean(boatState.error)}
-                      >
-                        Cadastrar barco
-                      </button>
-                    </div>
-                    {boatState.error && (
-                      <p className="management-error" role="alert">
-                        Não foi possível carregar os barcos: {boatState.error}
-                      </p>
-                    )}
+                <div className="management-registration-grid">
+                  <button
+                    className="management-registration-grid__button"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'boats' })}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="m3 15 2.2 4h13.6l2.2-4-9-5-9 5Z" />
+                      <path d="M12 10V4m-3 3 3-3 3 3M5 15h14" />
+                    </svg>
+                    <span>Barcos</span>
+                  </button>
+                  <button
+                    className="management-registration-grid__button"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'category', section: 'weekly' })}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                      <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17M8 13h3m-3 4h3m3-4h2m-2 4h2" />
+                    </svg>
+                    <span>Horários fixos</span>
+                  </button>
+                  <button
+                    className="management-registration-grid__button"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'category', section: 'tours' })}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="m3 15 2.2 4h13.6l2.2-4-9-5-9 5Z" />
+                      <path d="M12 10V4m-3 3 3-3 3 3M5 15h14M7 20l-1 2m11-2 1 2" />
+                    </svg>
+                    <span>Passeios</span>
+                  </button>
+                  <button
+                    className="management-registration-grid__button"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'category', section: 'special' })}
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                      <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17" />
+                      <path d="m12 12 1 2.1 2.3.3-1.7 1.6.4 2.3-2-1.1-2 1.1.4-2.3-1.7-1.6 2.3-.3 1-2.1Z" />
+                    </svg>
+                    <span>Datas especiais</span>
+                  </button>
+                </div>
+                <div className="dialog-actions">
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSavingSchedule}
+                  >
+                    {isSavingSchedule ? 'Salvando...' : 'Salvar cadastros'}
+                  </button>
+                </div>
+              </>
+            ) : dialog.mode === 'boats' ? (
+              <>
+                {boatState.error ? (
+                  <ManagementError message={`Não foi possível carregar os barcos: ${boatState.error}`} />
+                ) : boatState.boats.length === 0 ? (
+                  <p className="management-empty">Nenhum barco cadastrado ainda.</p>
+                ) : (
+                  <>
                     <p className="management-registration-item__hint">
                       O Mercado Pago é conectado por cliente. Os tokens de acesso ficam protegidos no servidor e não são exibidos nesta tabela.
                     </p>
-                    {boatState.boats.length === 0 ? (
-                      <p className="management-empty">Nenhum barco cadastrado ainda.</p>
-                    ) : (
-                      <div className="management-table-wrap">
-                        <table className="management-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">Barco</th>
-                              <th scope="col">Capacidade</th>
-                              <th scope="col">Telefone</th>
-                              <th scope="col">Mercado Pago</th>
+                    <div className="management-table-wrap">
+                      <table className="management-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Barco</th>
+                            <th scope="col">Capacidade</th>
+                            <th scope="col">Telefone</th>
+                            <th scope="col">Mercado Pago</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {boatState.boats.map((boat) => (
+                            <tr key={boat.id}>
+                              <th scope="row" data-label="Barco">{boat.name}</th>
+                              <td data-label="Capacidade">{boat.capacity} passageiros</td>
+                              <td data-label="Telefone">
+                                {formatBrazilianPhone(boat.contactPhone) || 'Não informado'}
+                              </td>
+                              <td data-label="Mercado Pago">
+                                {mercadoPagoState.loading
+                                  ? 'Verificando...'
+                                  : mercadoPagoState.error
+                                    ? 'Não disponível'
+                                    : mercadoPagoState.connected
+                                      ? 'Conectado'
+                                      : 'Não conectado'}
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody>
-                            {boatState.boats.map((boat) => (
-                              <tr key={boat.id}>
-                                <th scope="row" data-label="Barco">{boat.name}</th>
-                                <td data-label="Capacidade">{boat.capacity} passageiros</td>
-                                <td data-label="Telefone">
-                                  {formatBrazilianPhone(boat.contactPhone) || 'Não informado'}
-                                </td>
-                                <td data-label="Mercado Pago">
-                                  {mercadoPagoState.loading
-                                    ? 'Verificando...'
-                                    : mercadoPagoState.error
-                                      ? 'Não disponível'
-                                      : mercadoPagoState.connected
-                                        ? 'Conectado'
-                                        : 'Não conectado'}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
-                  {Object.entries(SECTIONS).map(([section, details]) => (
-                    <section className="management-registration-item" key={section}>
-                      <div>
-                        <strong>{details.title}</strong>
-                        <span>{state.config[section].length} cadastrados</span>
-                      </div>
-                      <div className="management-category__actions">
-                        <button
-                          className="button button--secondary"
-                          type="button"
-                          onClick={() => setDialog({ mode: 'list', section })}
-                        >
-                          Consultar
-                        </button>
-                        <button
-                          className="button button--primary"
-                          type="button"
-                          onClick={() => setDialog({ mode: 'add', section })}
-                          disabled={boatState.boats.length === 0 || Boolean(boatState.error)}
-                        >
-                          Adicionar
-                        </button>
-                      </div>
-                      {boatState.boats.length === 0 && (
-                        <span className="management-registration-item__hint">
-                          Cadastre um barco para adicionar horários.
-                        </span>
-                      )}
-                    </section>
-                  ))}
-                </div>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
                 <div className="dialog-actions">
-                  <button className="button button--secondary" type="button" onClick={() => setDialog(null)}>
-                    Fechar
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'registration' })}
+                  >
+                    Voltar
                   </button>
-                  <button className="button button--primary" type="button" onClick={handleSave}>
-                    Salvar cadastros
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'boat-add' })}
+                    disabled={Boolean(boatState.error)}
+                  >
+                    Adicionar barco
+                  </button>
+                </div>
+              </>
+            ) : dialog.mode === 'category' ? (
+              <>
+                <section className="management-type-image-editor">
+                  <div className="management-type-image-editor__summary">
+                    <strong>{state.config[dialog.section].length} cadastrados</strong>
+                    <span>Imagem de capa para os cartões de destino dos clientes.</span>
+                  </div>
+                  {dialogTypeImage?.imageUrl && (
+                    <div className="management-type-image-preview">
+                      <img
+                        src={dialogTypeImage.imageUrl}
+                        alt={`Imagem atual para ${dialogSection.title}`}
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+                  <div className="management-category__actions">
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      onClick={() => setDialog({ mode: 'list', section: dialog.section })}
+                    >
+                      Consultar
+                    </button>
+                    <button
+                      className="button button--primary"
+                      type="button"
+                      onClick={() => setDialog({ mode: 'add', section: dialog.section })}
+                      disabled={boatState.boats.length === 0 || Boolean(boatState.error)}
+                    >
+                      Adicionar
+                    </button>
+                    <button
+                      className="button button--secondary"
+                      type="button"
+                      onClick={() => typeImageInputRefs.current[dialog.section]?.click()}
+                      disabled={isSavingSchedule}
+                    >
+                      {savingTypeImage === dialog.section
+                        ? 'Enviando imagem...'
+                        : dialogTypeImage
+                          ? 'Trocar imagem'
+                          : 'Adicionar imagem'}
+                    </button>
+                    {dialogTypeImage && (
+                      <button
+                        className="button button--secondary"
+                        type="button"
+                        onClick={() => handleTypeImageRemoval(dialog.section)}
+                        disabled={isSavingSchedule}
+                      >
+                        Remover imagem
+                      </button>
+                    )}
+                    <input
+                      className="management-type-image-input"
+                      type="file"
+                      accept={TRIP_IMAGE_ACCEPT}
+                      aria-label={`Selecionar imagem para ${dialogSection.title}`}
+                      ref={(element) => {
+                        typeImageInputRefs.current[dialog.section] = element;
+                      }}
+                      onChange={(event) => handleTypeImageUpload(dialog.section, event)}
+                      disabled={isSavingSchedule}
+                    />
+                  </div>
+                  <p className="management-registration-item__hint">
+                    JPG, PNG, GIF, WebP ou AVIF · Máximo {MAX_TRIP_IMAGE_SIZE_BYTES / (1024 * 1024)} MB.
+                  </p>
+                  {boatState.boats.length === 0 && (
+                    <p className="management-registration-item__hint">
+                      Cadastre um barco para adicionar horários.
+                    </p>
+                  )}
+                </section>
+                <div className="dialog-actions">
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'registration' })}
+                  >
+                    Voltar
+                  </button>
+                  <button
+                    className="button button--primary"
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSavingSchedule}
+                  >
+                    {isSavingSchedule ? 'Salvando...' : 'Salvar cadastros'}
                   </button>
                 </div>
               </>
             ) : dialog.mode === 'boat-add' ? (
               <BoatForm
                 onSubmit={addBoat}
-                onCancel={() => setDialog({ mode: 'registration' })}
+                onCancel={() => setDialog({ mode: 'boats' })}
               />
             ) : dialog.mode === 'expenses' ? (
               <>
@@ -1166,16 +1562,14 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             ) : dialog.mode === 'bookings' ? (
               <>
                 {bookingState.error ? (
-                  <p className="management-error" role="alert">
-                    Não foi possível carregar as reservas: {bookingState.error}
-                  </p>
+                  <ManagementError message={`Não foi possível carregar as reservas: ${bookingState.error}`} />
                 ) : bookingsByTrip.length === 0 ? (
                   <p className="management-empty">Nenhuma reserva registrada ainda.</p>
                 ) : (
                   <div className="management-trip-list">
                     {bookingsByTrip.map((trip) => (
                       <article className="management-saved-trip" key={trip.key}>
-                        <strong>{trip.route} · {trip.departure}</strong>
+                        <strong>{trip.route} · {formatTripTime(trip.departure)}</strong>
                         <span>
                           {formatBookingDate(trip.date)} · {tripKindLabels[trip.kind] ?? trip.kind}
                         </span>
@@ -1207,25 +1601,45 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                 {expenseState.expenses.length === 0 ? (
                   <p className="management-empty">Nenhum gasto cadastrado ainda.</p>
                 ) : (
-                  <div className="management-trip-list">
-                    {expenseState.expenses.map((expense) => (
-                      <article className="management-saved-trip" key={expense.id}>
-                        <strong>
-                          {EXPENSE_CATEGORIES.find((category) => category.value === expense.category)?.label
-                            ?? expense.category}
-                          {' · '}
-                          {formatCurrencyValue(expense.amount)}
-                        </strong>
-                        <span>{expense.date} · {expense.description}</span>
-                        {expense.recurring && <span>Recorrente · contabilizado uma vez por mês</span>}
-                        <button
-                          className="button button--secondary"
-                          type="button"
-                          onClick={() => removeExpense(expense.id)}
-                        >
-                          Remover
-                        </button>
-                      </article>
+                  <div className="management-expense-groups">
+                    {expenseGroups.map((group) => (
+                      <section
+                        className={`management-expense-group management-expense-group--${group.type}`}
+                        key={group.type}
+                      >
+                        <h3 className="management-expense-group__title">
+                          {group.title}
+                          <span>{group.expenses.length}</span>
+                        </h3>
+                        <div className="management-trip-list management-expense-group__list">
+                          {group.expenses.map((expense) => (
+                            <article
+                              className={`management-saved-trip management-expense-item--${group.type}`}
+                              key={expense.id}
+                            >
+                              <strong>
+                                {EXPENSE_CATEGORIES.find((category) => category.value === expense.category)?.label
+                                  ?? expense.category}
+                                {' · '}
+                                {formatCurrencyValue(expense.amount)}
+                              </strong>
+                              <span>{expense.date} · {expense.description}</span>
+                              <span>
+                                {expense.recurring
+                                  ? 'Repete mensalmente · até ser removido'
+                                  : 'Lançamento único'}
+                              </span>
+                              <button
+                                className="button button--secondary"
+                                type="button"
+                                onClick={() => removeExpense(expense.id)}
+                              >
+                                Remover
+                              </button>
+                            </article>
+                          ))}
+                        </div>
+                      </section>
                     ))}
                   </div>
                 )}
@@ -1246,7 +1660,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                     ? updateTrip(dialog.section, trip)
                     : addTrip(dialog.section, trip)
                 )}
-                onCancel={() => setDialog(null)}
+                onCancel={() => setDialog({ mode: 'category', section: dialog.section })}
               />
             ) : (
               <>
@@ -1259,7 +1673,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                         <strong>{trip.route}</strong>
                         <span>
                           {trip.date ? `Data: ${trip.date} · ` : ''}
-                          {trip.departure} · {formatCurrencyValue(trip.price)} · até {trip.capacity} passageiros
+                          {formatTripTime(trip.departure)} · {formatCurrencyValue(trip.price)} · até {trip.capacity} passageiros
                         </span>
                         {trip.boatName && <span>Embarcação: {trip.boatName}</span>}
                         {trip.daysOfWeek && (
@@ -1290,7 +1704,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   </div>
                 )}
                 <div className="dialog-actions">
-                  <button className="button button--secondary" type="button" onClick={() => setDialog({ mode: 'registration' })}>
+                  <button
+                    className="button button--secondary"
+                    type="button"
+                    onClick={() => setDialog({ mode: 'category', section: dialog.section })}
+                  >
                     Voltar
                   </button>
                 </div>

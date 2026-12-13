@@ -100,7 +100,12 @@ img {
 }
 
 .app-shell {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+}
+
+.app-shell--customer {
   padding-bottom: 48px;
 }
 
@@ -127,6 +132,28 @@ img {
   justify-content: space-between;
   gap: 18px;
   padding: 10px 0;
+}
+
+.customer-topbar__inner {
+  flex-wrap: nowrap;
+  row-gap: 0;
+}
+
+.customer-topbar__inner .brand {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.account-menu {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.customer-topbar__inner .account-menu {
+  max-width: min(58vw, 240px);
+  margin-left: auto;
 }
 
 .brand {
@@ -583,8 +610,11 @@ img {
 
 .button:disabled,
 .button:disabled:hover {
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
   transform: none;
-  opacity: 0.48;
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -595,7 +625,7 @@ img {
   overflow: hidden;
   border: 1px solid rgba(60, 60, 67, 0.1);
   border-radius: 24px;
-  background: var(--card);
+  background: #fff;
   box-shadow: var(--shadow);
 }
 
@@ -640,7 +670,22 @@ img {
 }
 
 .section-head {
+  position: relative;
   margin-bottom: 18px;
+}
+
+.section-head__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.section-head__title-row h1,
+.section-head__title-row h2,
+.section-head__title-row h3 {
+  min-width: 0;
+  margin: 0;
 }
 
 .section-head h2 {
@@ -649,6 +694,66 @@ img {
   font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.2;
+}
+
+.section-head__title-row h2 {
+  margin: 0;
+}
+
+.section-info__trigger {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--primary-text);
+  background: transparent;
+  cursor: pointer;
+}
+
+.section-info__trigger:hover,
+.section-info__trigger:focus-visible,
+.section-info__trigger[aria-expanded="true"] {
+  background: var(--secondary);
+}
+
+.section-info__icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.7;
+}
+
+.section-info__icon-dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.section-info__content {
+  position: fixed;
+  z-index: 1000;
+  width: min(340px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 0.88rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.section-info__content--local {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(340px, calc(100vw - 32px));
 }
 
 .section-head p {
@@ -685,6 +790,14 @@ img {
   margin: 0 0 9px;
   font-size: 1.13rem;
   letter-spacing: -0.02em;
+}
+
+.client-card__body .section-head__title-row {
+  margin-bottom: 9px;
+}
+
+.client-card__body .section-head__title-row h3 {
+  margin: 0;
 }
 
 .card p {
@@ -728,18 +841,20 @@ img {
 
 .brand-footer {
   display: flex;
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
   align-items: center;
+  justify-content: center;
   flex-direction: column;
   gap: 2px;
+  align-self: center;
+  margin-top: auto;
   padding: 4px 10px calc(5px + env(safe-area-inset-bottom));
   color: #000;
   background: transparent;
   text-align: center;
+}
+
+.brand-footer--flow {
+  position: static;
 }
 
 .brand-footer__credit {
@@ -805,11 +920,26 @@ img {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(0, 0, 0, 0.04) 30%,
-    rgba(0, 0, 0, 0.32) 67%,
+    rgba(0, 0, 0, 0.42) 0%,
+    rgba(0, 0, 0, 0.12) 28%,
+    rgba(0, 0, 0, 0.18) 58%,
     rgba(0, 0, 0, 0.62) 100%
   );
   content: "";
+}
+
+.destination-card__origin {
+  position: absolute;
+  z-index: 1;
+  top: 18px;
+  right: 18px;
+  left: 18px;
+  color: #fff;
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  text-transform: uppercase;
 }
 
 .destination-card .booking-cta {
@@ -827,16 +957,6 @@ img {
   left: 18px;
   color: #fff;
   pointer-events: none;
-}
-
-.destination-card__text span {
-  display: block;
-  margin-bottom: 6px;
-  color: rgba(255, 255, 255, 0.9);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .destination-card__text h1 {
@@ -927,7 +1047,10 @@ img {
 }
 
 .booking-cta:disabled {
-  opacity: 0.55;
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -980,8 +1103,9 @@ img {
 }
 
 .calendar-nav:disabled {
-  color: #a1a1a6;
-  background: #e8e8ed;
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
   cursor: not-allowed;
 }
 
@@ -1029,9 +1153,9 @@ button.calendar-day:not(:disabled):focus-visible {
 
 .calendar-day--disabled,
 button.calendar-day:disabled {
-  border-color: #ececf0;
-  color: #b7b7bd;
-  background: #f0f0f3;
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
   opacity: 1;
   cursor: not-allowed;
 }
@@ -1043,6 +1167,12 @@ button.calendar-day--selected:disabled {
   border-color: var(--primary);
   color: var(--primary-foreground);
   background: var(--primary);
+}
+
+button.calendar-day--selected:disabled {
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
 }
 
 .available-trips {
@@ -1217,7 +1347,7 @@ button.calendar-day--selected:disabled {
   border: 0;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
-  background: var(--card);
+  background: #fff;
   cursor: pointer;
   text-align: left;
   transition: background-color 160ms ease;
@@ -1268,7 +1398,7 @@ button.calendar-day--selected:disabled {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: 50%;
-  background: var(--card);
+  background: #fff;
 }
 
 .payment-method-option__icon {
@@ -1317,7 +1447,7 @@ button.calendar-day--selected:disabled {
   gap: 8px;
   margin-top: 13px;
   padding-top: 12px;
-  border-top: 1px solid var(--border);
+  border-top: 0;
   color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.45;
@@ -1381,7 +1511,8 @@ label {
 }
 
 .passenger-control__button:disabled {
-  color: #a1a1a6;
+  color: #fff;
+  background: #6e6e73;
   cursor: not-allowed;
 }
 
@@ -1491,7 +1622,24 @@ textarea {
 }
 
 .booking-dialog__trips-header {
+  display: flex;
+  align-items: center;
   min-height: 40px;
+}
+
+.booking-dialog__trips-header h2 {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: normal;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.schedule-list .schedule-category h3 {
+  text-transform: uppercase;
 }
 
 .booking-dialog--closable:not(.booking-dialog--payment) .booking-dialog__close {
@@ -1499,6 +1647,10 @@ textarea {
   top: -7px;
   right: 0;
   padding: 0;
+}
+
+.booking-dialog--closable:not(.booking-dialog--payment) .booking-dialog__trips-header .booking-dialog__close {
+  top: 0;
 }
 
 .customer-first-access-dialog {
@@ -1700,7 +1852,7 @@ textarea {
   gap: 12px;
   margin-top: 15px;
   padding-top: 13px;
-  border-top: 1px solid var(--border);
+  border-top: 0;
   color: var(--text);
 }
 
@@ -1927,14 +2079,29 @@ textarea {
 .booking-dialog .schedule-item--ticket:disabled,
 .booking-dialog .schedule-item--ticket:disabled:hover,
 .booking-dialog .schedule-item--ticket:disabled:focus-visible {
-  border-color: var(--border);
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
   cursor: not-allowed;
   transform: none;
 }
 
 .booking-dialog .schedule-item--ticket:disabled .schedule-item__action {
-  color: var(--muted);
-  background: var(--card-strong);
+  color: #fff;
+  background: #626267;
+}
+
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__stop > span,
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-item,
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-item svg,
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__capacity,
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__fare > span,
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__connector {
+  color: #fff;
+}
+
+.booking-dialog .schedule-item--ticket:disabled .schedule-item__trip-meta-divider {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .booking-dialog .schedule-item__meta span {
@@ -2051,7 +2218,7 @@ textarea {
 
 .dialog-actions .button:disabled {
   transform: none;
-  opacity: 0.48;
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -2118,7 +2285,9 @@ textarea {
 }
 
 .management-shortcut:disabled {
-  opacity: 0.55;
+  color: #fff;
+  background: #6e6e73;
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -2171,10 +2340,90 @@ textarea {
   background: #dcecff;
 }
 
+.management-shortcut:disabled .management-shortcut__icon,
+.management-shortcut:disabled .management-shortcut__action {
+  border-color: #85858a;
+  color: #fff;
+  background: #626267;
+}
+
+.management-shortcut:disabled .management-shortcut__title {
+  color: #fff;
+}
+
 .management-registration-list {
   display: grid;
   gap: 10px;
   margin-top: 20px;
+}
+
+.management-registration-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.management-registration-grid__button {
+  display: grid;
+  min-width: 0;
+  min-height: 132px;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  background: var(--card);
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.management-registration-grid__button:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+  background: var(--card-strong);
+}
+
+.management-registration-grid__button:focus-visible {
+  outline: 3px solid rgba(0, 122, 255, 0.28);
+  outline-offset: 3px;
+}
+
+.management-registration-grid__button svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.management-type-image-editor {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.management-type-image-editor__summary {
+  display: grid;
+  gap: 4px;
+}
+
+.management-type-image-editor__summary span {
+  color: var(--muted);
+}
+
+.management-type-image-editor .management-type-image-preview img {
+  width: 100%;
+  max-height: 220px;
+  height: auto;
+  aspect-ratio: 16 / 7;
 }
 
 .management-registration-item {
@@ -2184,6 +2433,15 @@ textarea {
   gap: 16px;
   padding: 15px 0;
   border-bottom: 1px solid #ececf0;
+}
+
+.management-registration-item--type {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.management-registration-item--type .management-type-image-preview {
+  grid-column: 1 / -1;
 }
 
 .management-registration-item > div:first-child {
@@ -2204,6 +2462,26 @@ textarea {
 
 .management-registration-item__hint {
   font-size: 0.88rem;
+}
+
+.management-type-image-input {
+  display: none;
+}
+
+.management-type-image-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.management-type-image-preview img {
+  width: 92px;
+  height: 58px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  object-fit: cover;
 }
 
 .management-table-wrap {
@@ -2320,9 +2598,70 @@ textarea {
   box-shadow: 0 3px 8px rgba(60, 64, 67, 0.18);
 }
 
+.customer-google-button:disabled,
+.customer-google-button:disabled:hover {
+  border-color: #6e6e73;
+  color: #fff;
+  background: #6e6e73;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
 .customer-google-button:focus-visible {
   outline: 3px solid rgba(66, 133, 244, 0.24);
   outline-offset: 2px;
+}
+
+.booking-google-button {
+  width: auto;
+  min-width: 150px;
+  margin: 23px 0 0;
+}
+
+.booking-email-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.booking-email-choice label {
+  min-width: 0;
+}
+
+.booking-account-email {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border: 1px solid #e1e7f0;
+  border-radius: 14px;
+  background: #f7f9fc;
+}
+
+.booking-account-email__logo {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+}
+
+.booking-account-email__content {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.booking-account-email__content span {
+  color: #687386;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.booking-account-email__content strong {
+  overflow-wrap: anywhere;
+  color: #1c1c1e;
+  font-size: 0.94rem;
+  line-height: 1.35;
 }
 
 .text-button:hover {
@@ -2340,6 +2679,115 @@ textarea {
   gap: 10px;
 }
 
+.account-menu__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 15px;
+}
+
+.account-menu__icon {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.account-menu__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu__options {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 140px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.account-menu__options--wide {
+  width: min(300px, calc(100vw - 32px));
+}
+
+.account-menu__action,
+.account-menu__logout {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-menu__action:hover,
+.account-menu__action:focus-visible,
+.account-menu__logout:hover,
+.account-menu__logout:focus-visible {
+  background: var(--card-strong);
+}
+
+.customer-account-menu__password-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 4px 4px;
+  border-top: 1px solid var(--border);
+}
+
+.customer-account-menu__password-form label {
+  display: grid;
+  gap: 5px;
+  color: var(--text);
+  font-size: 0.78rem;
+}
+
+.customer-account-menu__password-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 9px;
+}
+
+.customer-account-menu__save-password {
+  width: 100%;
+  min-height: 40px;
+}
+
+.customer-account-menu__message {
+  margin: 8px 4px;
+  color: var(--success);
+  font-size: 0.82rem;
+}
+
+.customer-account-label {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.customer-account-label strong {
+  color: var(--text);
+}
+
 .management-category .section-head p {
   color: #55565b;
 }
@@ -2353,11 +2801,41 @@ textarea {
   box-shadow: 0 5px 18px rgba(28, 28, 30, 0.055);
 }
 
+.management-card--compact-heading .section-head__title-row h2 {
+  font-size: clamp(0.87rem, 1.68vw, 1.2rem);
+}
+
 .management-color-setting {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 16px;
+}
+
+.management-card__actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.management-card__actions > .button {
+  width: 100%;
+}
+
+.management-whatsapp-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.management-whatsapp-setting input {
+  width: 100%;
+}
+
+.management-whatsapp-hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.45;
 }
 
 .management-color-picker {
@@ -2441,7 +2919,7 @@ textarea {
 
 .management-expenses__total {
   color: #6f4e37;
-  font-size: 1.15rem;
+  font-size: 2.3rem;
 }
 
 .management-category--weekly .section-head h2,
@@ -2573,6 +3051,62 @@ textarea {
   margin: 18px 0;
 }
 
+.customer-booking-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 14px;
+}
+
+.customer-booking-filter {
+  display: flex;
+  min-width: 0;
+  min-height: 54px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  color: var(--text);
+  background: var(--card);
+  font-size: 0.9rem;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.customer-booking-filter:hover {
+  border-color: var(--primary);
+}
+
+.customer-booking-filter--active {
+  border-color: var(--primary);
+  color: #005fc7;
+  background: #edf5ff;
+}
+
+.customer-booking-filter__count {
+  display: grid;
+  min-width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text);
+  background: var(--card-strong);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.customer-booking-filter--active .customer-booking-filter__count {
+  color: #fff;
+  background: var(--primary);
+}
+
 .management-trip {
   display: grid;
   gap: 15px;
@@ -2595,6 +3129,18 @@ textarea {
 
 .management-dialog__header .section-head {
   margin-bottom: 0;
+}
+
+.management-dialog__header--category .section-head h2 {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  margin-bottom: 7px;
+  text-transform: uppercase;
+}
+
+.management-dialog__header--category .section-head__title-row h2 {
+  margin: 0;
 }
 
 .management-dialog .management-form {
@@ -2635,6 +3181,83 @@ textarea {
   background: #f7f7fa;
 }
 
+.management-saved-trip.customer-booking-trip--upcoming {
+  border-color: #b7d1ec;
+  background: #eff6fd;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.management-saved-trip.customer-booking-trip--past {
+  border-color: #d3d3d8;
+  background: #ededf0;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.management-saved-trip__image {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  aspect-ratio: 16 / 7;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+.management-expense-groups {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.management-expense-group {
+  padding: 14px;
+  border: 1px solid;
+  border-radius: 16px;
+}
+
+.management-expense-group--recurring {
+  border-color: #e8ca98;
+  background: linear-gradient(135deg, #fff8eb, #f8efdf);
+}
+
+.management-expense-group--additional {
+  border-color: #c9dce8;
+  background: linear-gradient(135deg, #f4faff, #eaf3f8);
+}
+
+.management-expense-group__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.management-expense-group__title span {
+  display: grid;
+  min-width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 999px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 0.78rem;
+}
+
+.management-expense-group__list {
+  margin: 10px 0 0;
+}
+
+.management-expense-item--recurring {
+  border-left: 4px solid #bd8c46;
+}
+
+.management-expense-item--additional {
+  border-left: 4px solid #5b8ba8;
+}
+
 .management-saved-trip span {
   color: var(--muted);
 }
@@ -2654,6 +3277,226 @@ textarea {
 
 .management-saved-trip .button {
   justify-self: start;
+}
+
+.customer-booking-reference {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--card);
+}
+
+.customer-booking-reference__details {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.customer-booking-reference__details span,
+.customer-booking-created span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.customer-booking-reference__details code {
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.customer-booking-reference__copy {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.customer-booking-reference__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+
+.customer-booking-created {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.customer-booking-created time {
+  color: var(--text);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.app-loading {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  color: var(--text);
+  background: var(--bg);
+  font-weight: 650;
+  text-align: center;
+}
+
+.app-loading--inline {
+  position: relative;
+  z-index: auto;
+  inset: auto;
+  min-height: 45vh;
+  grid-column: 1 / -1;
+  background: transparent;
+}
+
+.app-loading__spinner {
+  position: relative;
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+}
+
+.app-loading__spinner::before {
+  position: absolute;
+  inset: 0;
+  border: 4px solid var(--border);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: app-loading-spin 0.8s linear infinite;
+  content: '';
+}
+
+.app-loading__anchor {
+  position: relative;
+  color: var(--primary);
+  font-size: 2.3rem;
+  line-height: 1;
+}
+
+@keyframes app-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.customer-booking-refresh {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-strong);
+}
+
+.customer-booking-refresh__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.customer-booking-refresh__label strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.customer-booking-refresh__track {
+  width: 100%;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.customer-booking-refresh__progress {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width 0.3s linear;
+}
+
+.customer-booking-refresh__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.84rem;
+}
+
+.customer-pending-pix {
+  box-sizing: border-box;
+  display: grid;
+  width: min(100%, 440px);
+  justify-self: center;
+  justify-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  text-align: center;
+}
+
+.customer-pending-pix > p {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+
+.customer-pending-pix > .customer-pending-pix__expires {
+  color: var(--text);
+}
+
+.customer-pending-pix__expires strong {
+  white-space: nowrap;
+}
+
+.customer-pending-pix .booking-payment__total {
+  justify-items: center;
+  text-align: center;
+}
+
+.customer-pending-pix__code {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  resize: none;
+  text-align: left;
+}
+
+.customer-pending-pix .booking-payment__copy {
+  justify-self: center;
+}
+
+.customer-pending-pix__status {
+  font-size: 0.86rem;
 }
 
 .management-empty {
@@ -2715,6 +3558,11 @@ textarea {
   gap: 16px;
 }
 
+.management-nav .account-menu {
+  max-width: min(38vw, 220px);
+  margin-left: 8px;
+}
+
 .management-nav .button {
   min-height: 40px;
   padding: 8px 14px;
@@ -2725,9 +3573,95 @@ textarea {
   color: #b42332;
 }
 
+.management-error-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.management-error-notice .management-error {
+  flex: 1;
+  min-width: 0;
+}
+
+.management-error__details {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(180, 35, 50, 0.3);
+  border-radius: 10px;
+  color: #b42332;
+  background: transparent;
+  cursor: pointer;
+}
+
+.management-error__details:hover,
+.management-error__details:focus-visible {
+  background: rgba(180, 35, 50, 0.08);
+}
+
+.management-error__details svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.management-error-dialog {
+  width: min(600px, calc(100% - 28px));
+}
+
+.management-error-dialog__message {
+  max-height: min(45vh, 400px);
+  overflow: auto;
+  margin: 18px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card-strong);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .management-success {
   margin: 0;
   color: #248a3d;
+}
+
+.management-payment-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-weight: 650;
+}
+
+.management-payment-status svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.management-payment-status--connected {
+  color: #248a3d;
+}
+
+.management-payment-status--disconnected {
+  color: #b42332;
 }
 
 .management-dialog {
@@ -2765,6 +3699,10 @@ textarea {
   font-size: clamp(1.8rem, 4vw, 2.4rem);
   font-weight: 750;
   letter-spacing: -0.045em;
+}
+
+.reports-page__title .section-head__title-row {
+  margin-bottom: 0;
 }
 
 .reports-page__title p {
@@ -2849,6 +3787,10 @@ textarea {
 
 .report-panel .section-head h2 {
   margin: 0 0 7px;
+}
+
+.report-panel .section-head__title-row h2 {
+  margin: 0;
 }
 
 .dashboard-legend {
@@ -3133,6 +4075,15 @@ textarea {
     width: 100%;
   }
 
+  .booking-email-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .booking-google-button {
+    width: 100%;
+    margin: 0;
+  }
+
   .customer-bottom-nav {
     display: grid;
     position: fixed;
@@ -3143,9 +4094,11 @@ textarea {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: var(--card);
-    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
+    background: #fff;
+  }
+
+  .customer-bottom-nav--with-whatsapp {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .customer-bottom-nav--home {
@@ -3187,6 +4140,11 @@ textarea {
     stroke-width: 1.7;
   }
 
+  .customer-bottom-nav__link--whatsapp svg {
+    fill: currentColor;
+    stroke: none;
+  }
+
   .customer-bottom-nav__link--active,
   .customer-bottom-nav__link:hover,
   .customer-bottom-nav__link:focus-visible {
@@ -3196,16 +4154,32 @@ textarea {
 
   .brand-footer--above-customer-nav {
     z-index: 19;
+    position: fixed;
+    right: 0;
     bottom: calc(68px + env(safe-area-inset-bottom));
-    padding: 2px 10px;
-    background: var(--card);
+    left: 0;
+    width: 100%;
+    height: 40px;
+    padding: 3px 10px;
+    border-top: 1px solid var(--border);
+    color: #000;
+    background: #fff;
+    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
   }
 
   .brand-footer--above-management-nav {
     z-index: 19;
+    position: fixed;
+    right: 0;
     bottom: calc(80px + env(safe-area-inset-bottom));
-    padding: 2px 10px;
-    background: var(--card);
+    left: 0;
+    width: 100%;
+    height: 40px;
+    padding: 3px 10px;
+    border-top: 1px solid var(--border);
+    color: #000;
+    background: #fff;
+    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
   }
 
   .brand {
@@ -3518,16 +4492,8 @@ textarea {
     border-radius: 18px;
   }
 
-  .management-color-setting {
-    align-items: stretch;
-  }
-
   .management-color-picker {
     min-width: 0;
-  }
-
-  .management-color-setting > .button {
-    width: 100%;
   }
 
   .management-analysis {
@@ -3560,6 +4526,10 @@ textarea {
     width: 100%;
   }
 
+  .customer-booking-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .management-shortcuts {
     position: fixed;
     z-index: 20;
@@ -3570,9 +4540,7 @@ textarea {
     gap: 0;
     width: 100%;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border);
-    background: var(--card);
-    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
+    background: #fff;
   }
 
   .management-shortcuts .management-shortcut {
@@ -3584,7 +4552,7 @@ textarea {
     padding: 6px 2px;
     border: 0;
     border-radius: 12px;
-    color: var(--muted);
+    color: #6e6e73;
     background: transparent;
     box-shadow: none;
     text-align: center;
@@ -3602,7 +4570,7 @@ textarea {
     height: 28px;
     border: 0;
     border-radius: 50%;
-    color: var(--muted);
+    color: #6e6e73;
     background: transparent;
   }
 
@@ -3639,6 +4607,10 @@ textarea {
     flex-direction: column;
     width: 100%;
     min-width: 0;
+  }
+
+  .management-registration-item--type {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .management-registration-item > * {
@@ -3739,6 +4711,11 @@ textarea {
     gap: 0;
     overflow: visible;
     padding: 0;
+  }
+
+  .management-topbar__inner .management-nav .account-menu {
+    max-width: min(42vw, 220px);
+    margin-left: 8px;
   }
 
   .reports-page__title {
@@ -3936,15 +4913,15 @@ textarea {
   .button:disabled:hover,
   .booking-cta:disabled,
   .management-shortcut:disabled {
-    opacity: 0.68;
+    opacity: 1;
   }
 
   .calendar-nav:disabled,
   .calendar-day--disabled,
   button.calendar-day:disabled {
-    border-color: #424247;
-    color: #a0a0a7;
-    background: #303034;
+    border-color: #6e6e73;
+    color: #fff;
+    background: #6e6e73;
   }
 
   button.calendar-day:not(:disabled):hover,
@@ -3975,6 +4952,12 @@ textarea {
   button.calendar-day--selected:disabled {
     color: var(--primary-foreground);
     background: var(--primary);
+  }
+
+  button.calendar-day--selected:disabled {
+    border-color: #6e6e73;
+    color: #fff;
+    background: #6e6e73;
   }
 
   label,
@@ -4028,6 +5011,11 @@ textarea {
     color: var(--text);
   }
 
+  .customer-booking-filter--active {
+    color: #b8d9ff;
+    background: #24384b;
+  }
+
   .booking-dialog .time-badge {
     color: #b8d9ff;
     background: #24384b;
@@ -4072,6 +5060,18 @@ textarea {
     background: var(--card-strong);
   }
 
+  .management-saved-trip.customer-booking-trip--upcoming {
+    border-color: #38536a;
+    color: var(--text);
+    background: #24384b;
+  }
+
+  .management-saved-trip.customer-booking-trip--past {
+    border-color: #494950;
+    color: #b8b8bf;
+    background: #303035;
+  }
+
   .management-category .section-head p,
   .management-category--weekly .section-head h2,
   .management-category--tours .section-head h2,
@@ -4094,6 +5094,28 @@ textarea {
     background: linear-gradient(135deg, #383126, #2d2922);
   }
 
+  .management-expense-group--recurring {
+    border-color: #6a563a;
+    background: linear-gradient(135deg, #383126, #2d2922);
+  }
+
+  .management-expense-group--additional {
+    border-color: #38536a;
+    background: linear-gradient(135deg, #293844, #222e37);
+  }
+
+  .management-expense-group__title span {
+    background: var(--card-strong);
+  }
+
+  .management-saved-trip.management-expense-item--recurring {
+    border-left-color: #d6a85e;
+  }
+
+  .management-saved-trip.management-expense-item--additional {
+    border-left-color: #80bdff;
+  }
+
   .management-bookings {
     border-color: #38536a;
     background: linear-gradient(135deg, #293844, #222e37);
@@ -4112,6 +5134,14 @@ textarea {
   .management-analysis__profit-value,
   .management-success {
     color: var(--success);
+  }
+
+  .management-payment-status--connected {
+    color: var(--success);
+  }
+
+  .management-payment-status--disconnected {
+    color: var(--danger);
   }
 
   .report-demo-label,
@@ -4146,13 +5176,30 @@ textarea {
   .dashboard-breakdown__track {
     background: #3a3a40;
   }
+
+  .section-info__trigger {
+    color: #80bdff;
+  }
 }
 
 @media (prefers-color-scheme: dark) and (max-width: 640px) {
   .customer-bottom-nav {
-    border-top-color: #d9d9de;
     background: #ffffff;
-    box-shadow: 0 -5px 20px rgba(0, 0, 0, 0.1);
+  }
+
+  .brand-footer--above-customer-nav {
+    border-top-color: #d9d9de;
+    color: #000;
+    background: #fff;
+  }
+
+  .brand-footer--above-management-nav {
+    color: #000;
+  }
+
+  .brand-footer--above-customer-nav .brand-footer__logo,
+  .brand-footer--above-management-nav .brand-footer__logo {
+    filter: none;
   }
 
   .customer-bottom-nav__link {

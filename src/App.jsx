@@ -6,6 +6,7 @@ import ManagementPage from './pages/ManagementPage';
 import DashboardPage from './pages/DashboardPage';
 import HomePage from './pages/HomePage';
 import CustomerPortalPage from './pages/CustomerPortalPage';
+import LoadingScreen from './components/LoadingScreen';
 import { MANAGER_SESSION_KEY } from './data/managerAuth';
 import { getClients, getManagerSlug } from './data/supabaseData';
 
@@ -13,7 +14,15 @@ function ClientRoute({ clients, loadingError, loading }) {
   const { clientSlug } = useParams();
   const client = clients.find((item) => item.slug === clientSlug);
 
-  if (loading) return <p className="container">Conectando ao banco...</p>;
+  if (loading && !client) {
+    return (
+      <ClientPage
+        client={{ slug: clientSlug, name: 'Agende sua viagem' }}
+        initialClientLoading
+      />
+    );
+  }
+  if (loading) return <ClientPage client={client} />;
   if (loadingError) return <p className="container management-error" role="alert">{loadingError}</p>;
   if (!client) {
     return <Navigate to="/" replace />;
@@ -25,7 +34,7 @@ function ClientRoute({ clients, loadingError, loading }) {
 function ManagementRoute({ clients, managerSlug, loading, onLogout, onClientUpdate }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
-  if (loading) return <p className="container">Conectando ao banco...</p>;
+  if (loading) return <LoadingScreen message="Conectando ao banco..." />;
   if (!managerClient) {
     return <Navigate to="/login" replace />;
   }
@@ -42,7 +51,7 @@ function ManagementRoute({ clients, managerSlug, loading, onLogout, onClientUpda
 function DashboardRoute({ clients, managerSlug, loading }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
-  if (loading) return <p className="container">Conectando ao banco...</p>;
+  if (loading) return <LoadingScreen message="Conectando ao banco..." />;
   if (!managerClient) {
     return <Navigate to="/login" replace />;
   }
@@ -103,13 +112,13 @@ function App() {
         <Route
           path="/"
           element={clientsState.loading
-            ? <p className="container">Conectando ao banco...</p>
+            ? <LoadingScreen message="Aguarde um momento..." />
             : <HomePage clients={clientsState.clients} clientsError={clientsState.error} />}
         />
         <Route
           path="/login"
           element={clientsState.loading
-            ? <p className="container">Conectando ao banco...</p>
+            ? <LoadingScreen message="Conectando ao banco..." />
             : clientsState.error || clientsState.authError
               ? <p className="container management-error" role="alert">
                 {clientsState.error || clientsState.authError}
@@ -122,9 +131,12 @@ function App() {
         />
         <Route
           path="/minhas-passagens"
-          element={clientsState.loading
-            ? <p className="container">Conectando ao banco...</p>
-            : <CustomerPortalPage />}
+          element={(
+            <CustomerPortalPage
+              clients={clientsState.clients}
+              initialClientLoading={clientsState.loading}
+            />
+          )}
         />
         <Route
           path="/gerenciamento"

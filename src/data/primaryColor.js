@@ -1,4 +1,5 @@
 export const DEFAULT_PRIMARY_COLOR = '#007aff';
+const LIGHT_COLOR_LUMINANCE_THRESHOLD = 0.5;
 
 export function normalizePrimaryColor(color) {
   return typeof color === 'string' && /^#[\da-f]{6}$/i.test(color)
@@ -29,9 +30,9 @@ function darkenColor(color, factor = 0.82) {
 }
 
 function getContrastingTextColor(color) {
-  const luminance = getLuminance(color);
-  const contrastWithWhite = 1.05 / (luminance + 0.05);
-  return contrastWithWhite >= 4 ? '#ffffff' : '#000000';
+  return getLuminance(color) >= LIGHT_COLOR_LUMINANCE_THRESHOLD
+    ? '#000000'
+    : '#ffffff';
 }
 
 function getReadablePrimaryText(color) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
+import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
   getLocalData,
@@ -99,8 +100,13 @@ function LoginPage({ clients, managerSlug, onLogin }) {
       <main className="container management-page">
         <section className="management-card login-card">
           <div className="section-head">
-            <h1>Gerenciamento</h1>
-            <p>Use o identificador e a senha de gerenciamento da sua conta.</p>
+          <SectionHeading
+            as="h1"
+            label="Gerenciamento"
+            info="Use o identificador e a senha de gerenciamento da sua conta."
+          >
+            Gerenciamento
+          </SectionHeading>
           </div>
 
           <form className="management-form" onSubmit={handleSubmit}>

@@ -73,11 +73,24 @@ export async function getVerifiedCustomerBookings() {
 
   const { data, error } = await getCustomerSupabase()
     .from('bookings')
-    .select('id, client_slug, travel_date, route, departure, passengers, payment_status, payment_amount')
+    .select('id, booking_number, client_slug, travel_date, route, departure, passengers, payment_status, payment_method, payment_amount, created_at')
     .eq('customer_email', user.email.toLowerCase())
     .order('travel_date', { ascending: false })
     .order('departure');
   throwOnError(error);
+  return data;
+}
+
+export async function resumeCustomerPendingPix(bookingId) {
+  const { data, error } = await getCustomerSupabase().functions.invoke('resume-pix-payment', {
+    body: { bookingId },
+  });
+  if (error) {
+    const response = error.context instanceof Response
+      ? await error.context.clone().json().catch(() => null)
+      : null;
+    throw new Error(response?.error ?? formatSupabaseError(error));
+  }
   return data;
 }
 

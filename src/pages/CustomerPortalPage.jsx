@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
+import CustomerBottomNav from '../components/CustomerBottomNav';
+import LoadingScreen from '../components/LoadingScreen';
+import SectionHeading from '../components/SectionHeading';
 import { getCustomerSupabase } from '../data/supabase';
-import { normalizeEmail } from '../data/inputMasks';
+import { isValidEmail, normalizeEmail } from '../data/inputMasks';
+import { getWhatsAppContactUrl } from '../data/whatsapp';
+import { getPrimaryColorStyle } from '../data/primaryColor';
+import {
+  formatSaoPauloTime,
+  formatTripTime,
+  isTripDeparturePassed,
+} from '../data/scheduleTime';
 import {
   getVerifiedCustomerBookings,
   requestPasswordReset,
+  resumeCustomerPendingPix,
   signInCustomer,
   signInCustomerWithGoogle,
   signOutCustomer,
@@ -23,12 +35,23 @@ const paymentLabels = {
   refund_pending: 'Estorno em análise',
 };
 
+const paymentStatusFilters = [
+  { status: 'paid', label: 'Pago' },
+  { status: 'all', label: 'Todas' },
+  { status: 'pending', label: 'Pendente' },
+  { status: 'expired', label: 'Expirado' },
+  { status: 'failed', label: 'Recusado' },
+  { status: 'refunded', label: 'Estornado' },
+  { status: 'refund_pending', label: 'Estorno em análise' },
+  { status: 'not_required', label: 'Sem cobrança' },
+];
+
+const BOOKING_STATUS_REFRESH_SECONDS = 10;
 const managerEmailSuffix = '@manager.barcos-guara.invalid';
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function isCustomerCredentialId(value) {
   const email = normalizeEmail(value);
-  return emailPattern.test(email) && !email.endsWith(managerEmailSuffix);
+  return isValidEmail(email) && !email.endsWith(managerEmailSuffix);
 }
 
 async function saveBrowserPasswordCredential(email, password) {
@@ -54,9 +77,28 @@ function formatTravelDate(date) {
     .format(new Date(`${date}T12:00:00Z`));
 }
 
-function CustomerPortalPage() {
+function formatBookingDateTime(value) {
+  if (typeof value !== 'string' || !value) return 'Indisponível';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Indisponível';
+  const formattedDate = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(date);
+  return `${formattedDate}, ${formatSaoPauloTime(date)}`;
+}
+
+function formatPixExpirationTime(expiresAt) {
+  if (typeof expiresAt !== 'string' || !expiresAt) return '';
+  const expirationDate = new Date(expiresAt);
+  if (Number.isNaN(expirationDate.getTime())) return '';
+  return formatSaoPauloTime(expirationDate);
+}
+
+function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   const location = useLocation();
   const clientSlug = new URLSearchParams(location.search).get('client');
+  const client = clients.find((item) => item.slug === clientSlug);
   const purchaseEmail = typeof location.state?.email === 'string'
     ? normalizeEmail(location.state.email)
     : '';
@@ -65,13 +107,31 @@ function CustomerPortalPage() {
     : '';
   const firstAccessRequested = location.state?.firstAccess === true;
   const clientHomePath = clientSlug ? `/${encodeURIComponent(clientSlug)}` : '/';
+  const whatsappContactUrl = getWhatsAppContactUrl(client?.whatsappNumber);
   const firstAccessDialogRef = useRef(null);
   const autoSignInAttemptedRef = useRef(false);
   const [user, setUser] = useState(null);
+  const [currentTime, setCurrentTime] = useState(() => new Date());
+  const [isPasswordChangeOpen, setIsPasswordChangeOpen] = useState(false);
+  const [newCustomerPassword, setNewCustomerPassword] = useState('');
+  const [confirmCustomerPassword, setConfirmCustomerPassword] = useState('');
+  const [passwordChangeError, setPasswordChangeError] = useState('');
+  const [passwordChangeMessage, setPasswordChangeMessage] = useState('');
+  const [isSavingCustomerPassword, setIsSavingCustomerPassword] = useState(false);
   const [bookings, setBookings] = useState([]);
+  const [pendingPixBookingId, setPendingPixBookingId] = useState('');
+  const [pendingPix, setPendingPix] = useState(null);
+  const [pendingPixLoadingId, setPendingPixLoadingId] = useState('');
+  const [pendingPixError, setPendingPixError] = useState('');
+  const [copiedPendingPix, setCopiedPendingPix] = useState(false);
+  const [copiedBookingId, setCopiedBookingId] = useState('');
+  const [bookingIdCopyError, setBookingIdCopyError] = useState('');
+  const [bookingRefreshCountdown, setBookingRefreshCountdown] = useState(BOOKING_STATUS_REFRESH_SECONDS);
+  const [isRefreshingBookings, setIsRefreshingBookings] = useState(false);
+  const [bookingRefreshError, setBookingRefreshError] = useState('');
+  const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('paid');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
   const [isResetRequest, setIsResetRequest] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(
     new URLSearchParams(window.location.search).has('password_reset'),
@@ -82,6 +142,17 @@ function CustomerPortalPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [showFirstAccess, setShowFirstAccess] = useState(firstAccessRequested);
+  const hasPendingPayments = bookings.some((booking) => booking.payment_status === 'pending');
+  const hasOpenPendingPix = Boolean(
+    pendingPixBookingId && pendingPix && pendingPixLoadingId === '',
+  );
+
+  useEffect(() => {
+    if (!user || bookings.length === 0) return undefined;
+
+    const intervalId = window.setInterval(() => setCurrentTime(new Date()), 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [user, bookings.length]);
 
   const loadBookings = async () => {
     const customerBookings = await getVerifiedCustomerBookings();
@@ -161,7 +232,6 @@ function CustomerPortalPage() {
       loading
       || user
       || isPasswordRecovery
-      || isSignUp
       || isResetRequest
       || showFirstAccess
       || autoSignInAttemptedRef.current
@@ -223,10 +293,91 @@ function CustomerPortalPage() {
   }, [
     isPasswordRecovery,
     isResetRequest,
-    isSignUp,
     loading,
     purchaseEmail,
     showFirstAccess,
+    user,
+  ]);
+
+  useEffect(() => {
+    if (loading || !user || isPasswordRecovery || !hasPendingPayments) {
+      setBookingRefreshCountdown(BOOKING_STATUS_REFRESH_SECONDS);
+      setIsRefreshingBookings(false);
+      return undefined;
+    }
+
+    let active = true;
+    let refreshInProgress = false;
+    let secondsRemaining = BOOKING_STATUS_REFRESH_SECONDS;
+    setBookingRefreshCountdown(secondsRemaining);
+    setBookingRefreshError('');
+
+    const intervalId = window.setInterval(() => {
+      if (refreshInProgress) return;
+      secondsRemaining -= 1;
+      setBookingRefreshCountdown(secondsRemaining);
+      if (secondsRemaining > 0) return;
+
+      refreshInProgress = true;
+      setIsRefreshingBookings(true);
+      getVerifiedCustomerBookings()
+        .then(async (customerBookings) => {
+          if (!active) return;
+          setBookings(customerBookings);
+          setBookingRefreshError('');
+
+          const currentBooking = customerBookings.find(
+            (booking) => booking.id === pendingPixBookingId,
+          );
+          if (
+            hasOpenPendingPix
+            && currentBooking?.payment_status === 'pending'
+            && currentBooking.payment_method === 'pix'
+          ) {
+            const payment = await resumeCustomerPendingPix(pendingPixBookingId);
+            if (!active) return;
+            if (payment.status === 'pending') {
+              setPendingPix(payment);
+            } else {
+              setBookings((currentBookings) => currentBookings.map((booking) => (
+                booking.id === pendingPixBookingId
+                  ? { ...booking, payment_status: payment.status }
+                  : booking
+              )));
+              setPendingPixBookingId('');
+              setPendingPix(null);
+              setPendingPixError('');
+              setCopiedPendingPix(false);
+            }
+          } else if (pendingPixBookingId && currentBooking?.payment_status !== 'pending') {
+            setPendingPixBookingId('');
+            setPendingPix(null);
+            setPendingPixError('');
+            setCopiedPendingPix(false);
+          }
+        })
+        .catch((refreshError) => {
+          if (active) setBookingRefreshError(refreshError.message);
+        })
+        .finally(() => {
+          if (!active) return;
+          refreshInProgress = false;
+          secondsRemaining = BOOKING_STATUS_REFRESH_SECONDS;
+          setBookingRefreshCountdown(secondsRemaining);
+          setIsRefreshingBookings(false);
+        });
+    }, 1000);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    hasOpenPendingPix,
+    hasPendingPayments,
+    isPasswordRecovery,
+    loading,
+    pendingPixBookingId,
     user,
   ]);
 
@@ -255,17 +406,6 @@ function CustomerPortalPage() {
         setMessage('Se houver uma conta com esse e-mail, enviaremos as instruções de recuperação.');
         return;
       }
-      if (isSignUp) {
-        const result = await signUpCustomer(normalizedEmail, password, name, clientSlug);
-        if (!result.session) {
-          setMessage('Conta criada. Confirme o e-mail pelo link enviado para acessar as passagens.');
-        } else {
-          setUser(result.user);
-          await loadBookings();
-        }
-        return;
-      }
-
       const signedInUser = await signInCustomer(normalizedEmail, password);
       await saveBrowserPasswordCredential(normalizedEmail, password);
       setUser(signedInUser);
@@ -316,31 +456,236 @@ function CustomerPortalPage() {
       await signOutCustomer();
       setUser(null);
       setBookings([]);
+      setIsPasswordChangeOpen(false);
+      setPendingPixBookingId('');
+      setPendingPix(null);
+      setPendingPixError('');
     } catch (signOutError) {
       setError(signOutError.message);
     }
   };
 
+  const changeCustomerPassword = async (event) => {
+    event.preventDefault();
+    setPasswordChangeError('');
+    setPasswordChangeMessage('');
+    if (newCustomerPassword !== confirmCustomerPassword) {
+      setPasswordChangeError('As senhas não coincidem.');
+      return;
+    }
+
+    setIsSavingCustomerPassword(true);
+    try {
+      const updatedUser = await updateCustomerPassword(newCustomerPassword);
+      const updatedEmail = updatedUser?.email ?? user?.email;
+      if (updatedEmail) {
+        await saveBrowserPasswordCredential(
+          normalizeEmail(updatedEmail),
+          newCustomerPassword,
+        );
+      }
+      setNewCustomerPassword('');
+      setConfirmCustomerPassword('');
+      setIsPasswordChangeOpen(false);
+      setPasswordChangeMessage('Senha atualizada com sucesso.');
+    } catch (passwordError) {
+      setPasswordChangeError(passwordError.message);
+    } finally {
+      setIsSavingCustomerPassword(false);
+    }
+  };
+
+  const closeAccountMenu = () => {
+    setIsPasswordChangeOpen(false);
+    setNewCustomerPassword('');
+    setConfirmCustomerPassword('');
+    setPasswordChangeError('');
+    setPasswordChangeMessage('');
+  };
+
+  const openPendingPix = async (booking) => {
+    if (pendingPixBookingId === booking.id && pendingPix) {
+      setPendingPixBookingId('');
+      setPendingPix(null);
+      setPendingPixError('');
+      setCopiedPendingPix(false);
+      return;
+    }
+
+    setPendingPixBookingId(booking.id);
+    setPendingPix(null);
+    setPendingPixError('');
+    setCopiedPendingPix(false);
+    setPendingPixLoadingId(booking.id);
+    try {
+      const payment = await resumeCustomerPendingPix(booking.id);
+      if (payment.status !== 'pending') {
+        setSelectedPaymentStatus(paymentLabels[payment.status] ? payment.status : 'all');
+        await loadBookings();
+        setPendingPixError('O status foi atualizado. Este Pix não está mais pendente.');
+        return;
+      }
+      if (!payment.pixCopyPaste || !payment.qrCodeBase64) {
+        throw new Error('Não foi possível recuperar o Pix pendente. Tente novamente.');
+      }
+      setPendingPix(payment);
+    } catch (pixError) {
+      setPendingPixError(pixError.message);
+    } finally {
+      setPendingPixLoadingId('');
+    }
+  };
+
+  const copyPendingPix = async () => {
+    if (!pendingPix?.pixCopyPaste) return;
+    try {
+      await navigator.clipboard.writeText(pendingPix.pixCopyPaste);
+      setCopiedPendingPix(true);
+      setPendingPixError('');
+    } catch {
+      setPendingPixError('Não foi possível copiar. Selecione e copie o código Pix manualmente.');
+    }
+  };
+
+  const copyBookingId = async (bookingId) => {
+    try {
+      await navigator.clipboard.writeText(bookingId);
+      setCopiedBookingId(bookingId);
+      setBookingIdCopyError('');
+    } catch {
+      setCopiedBookingId('');
+      setBookingIdCopyError(bookingId);
+    }
+  };
+
+  const bookingCounts = bookings.reduce((counts, booking) => {
+    counts.all += 1;
+    counts[booking.payment_status] = (counts[booking.payment_status] ?? 0) + 1;
+    return counts;
+  }, { all: 0 });
+  const visiblePaymentStatus = bookingCounts[selectedPaymentStatus] > 0
+    ? selectedPaymentStatus
+    : 'all';
+  const visiblePaymentStatusFilters = paymentStatusFilters.filter(
+    ({ status }) => bookingCounts[status] > 0,
+  );
+  const visibleBookings = visiblePaymentStatus === 'all'
+    ? bookings
+    : bookings.filter((booking) => booking.payment_status === visiblePaymentStatus);
+  const pendingPixExpiration = pendingPix
+    ? formatPixExpirationTime(pendingPix.expiresAt)
+    : '';
+  const userDisplayName = [
+    user?.user_metadata?.full_name,
+    user?.user_metadata?.name,
+    user?.email?.split('@')[0],
+  ].find((value) => typeof value === 'string' && value.trim())?.trim() || 'Usuário';
+  const userFirstName = userDisplayName.split(/\s+/)[0];
+  const canChangePassword = user?.app_metadata?.provider !== 'google';
+
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell app-shell--customer"
+      style={getPrimaryColorStyle(client?.primaryColor)}
+    >
       <header className="topbar">
-        <div className="container topbar__inner">
+        <div className="container topbar__inner customer-topbar__inner">
           <Link className="brand" to={clientHomePath}>
             <span className="brand__mark">⚓︎</span>
             <span>Táxi Náutico</span>
           </Link>
+          {user && !isPasswordRecovery && (
+            <AccountMenu
+              name={userFirstName}
+              onSignOut={signOut}
+              onClose={closeAccountMenu}
+              wide={canChangePassword}
+            >
+              {canChangePassword && (
+                <>
+                  <button
+                    className="account-menu__action"
+                    type="button"
+                    aria-expanded={isPasswordChangeOpen}
+                    aria-controls={isPasswordChangeOpen ? 'customer-password-change-form' : undefined}
+                    onClick={() => {
+                      setPasswordChangeError('');
+                      setPasswordChangeMessage('');
+                      setIsPasswordChangeOpen((isOpen) => !isOpen);
+                    }}
+                  >
+                    Alterar senha
+                  </button>
+                  {isPasswordChangeOpen && (
+                    <form
+                      className="customer-account-menu__password-form"
+                      id="customer-password-change-form"
+                      onSubmit={changeCustomerPassword}
+                    >
+                      <label>
+                        Nova senha
+                        <input
+                          type="password"
+                          name="newCustomerPassword"
+                          autoComplete="new-password"
+                          minLength={8}
+                          value={newCustomerPassword}
+                          onChange={(event) => setNewCustomerPassword(event.target.value)}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Confirmar nova senha
+                        <input
+                          type="password"
+                          name="confirmCustomerPassword"
+                          autoComplete="new-password"
+                          minLength={8}
+                          value={confirmCustomerPassword}
+                          onChange={(event) => setConfirmCustomerPassword(event.target.value)}
+                          required
+                        />
+                      </label>
+                      {passwordChangeError && (
+                        <p className="management-error" role="alert">
+                          {passwordChangeError}
+                        </p>
+                      )}
+                      <button
+                        className="button button--primary customer-account-menu__save-password"
+                        type="submit"
+                        disabled={isSavingCustomerPassword}
+                      >
+                        {isSavingCustomerPassword ? 'Salvando...' : 'Salvar senha'}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+              {passwordChangeMessage && (
+                <p className="customer-account-menu__message" role="status">
+                  {passwordChangeMessage}
+                </p>
+              )}
+            </AccountMenu>
+          )}
         </div>
       </header>
 
       <main className="container management-page">
         <section className="management-card">
           <div className="section-head">
-            <h1>Minhas passagens</h1>
-            <p>Entre para consultar suas viagens e o status dos pagamentos.</p>
+            <SectionHeading
+              as="h1"
+              label="Minhas passagens"
+              info="Entre para consultar suas viagens e o status dos pagamentos."
+            >
+              Minhas passagens
+            </SectionHeading>
           </div>
 
-          {loading ? (
-            <p>Carregando...</p>
+          {loading || initialClientLoading ? (
+            <LoadingScreen message="Aguarde um momento..." inline />
           ) : isPasswordRecovery ? (
             <form className="management-form" onSubmit={submit}>
               <label>
@@ -362,36 +707,223 @@ function CustomerPortalPage() {
             </form>
           ) : user ? (
             <>
-              <div className="management-category__actions">
-                <span>Conta: {normalizeEmail(user.email)}</span>
-                <button className="button button--secondary" type="button" onClick={signOut}>
-                  Sair
-                </button>
-              </div>
+              <p className="customer-account-label">
+                Conta: <strong>{normalizeEmail(user.email)}</strong>
+              </p>
               {error && <p className="management-error" role="alert">{error}</p>}
               {bookings.length === 0 ? (
                 <p className="management-empty">
                   Não encontramos passagens para este e-mail. As reservas aparecerão aqui quando o e-mail confirmado da conta for igual ao informado na compra.
                 </p>
               ) : (
-                <div className="management-trip-list">
-                  {bookings.map((booking) => (
-                    <article className="management-saved-trip" key={booking.id}>
-                      <strong>{booking.route}</strong>
-                      <span>{formatTravelDate(booking.travel_date)} · {booking.departure.slice(0, 5)}</span>
-                      <span>{booking.passengers} passageiro(s)</span>
-                      <span>{paymentLabels[booking.payment_status] ?? booking.payment_status}</span>
-                      {booking.payment_amount !== null && (
-                        <span>
-                          Total: {new Intl.NumberFormat('pt-BR', {
-                            style: 'currency',
-                            currency: 'BRL',
-                          }).format(booking.payment_amount)}
+                <>
+                  <div
+                    className="customer-booking-filters"
+                    role="group"
+                    aria-label="Filtrar passagens por pagamento"
+                  >
+                    {visiblePaymentStatusFilters.map(({ status, label }) => (
+                      <button
+                        className={`customer-booking-filter${visiblePaymentStatus === status ? ' customer-booking-filter--active' : ''}`}
+                        type="button"
+                        key={status}
+                        aria-pressed={visiblePaymentStatus === status}
+                        onClick={() => setSelectedPaymentStatus(status)}
+                      >
+                        <span>{label}</span>
+                        <span className="customer-booking-filter__count">
+                          {bookingCounts[status] ?? 0}
                         </span>
+                      </button>
+                    ))}
+                  </div>
+                  {hasPendingPayments && (
+                    <div className="customer-booking-refresh">
+                      <p className="customer-booking-refresh__label">
+                        <span>
+                          {isRefreshingBookings
+                            ? 'Atualizando status das passagens...'
+                            : 'Próxima atualização'}
+                        </span>
+                        <strong>
+                          {isRefreshingBookings
+                            ? 'Agora'
+                            : `${bookingRefreshCountdown}s`}
+                        </strong>
+                      </p>
+                      <div
+                        className="customer-booking-refresh__track"
+                        role="progressbar"
+                        aria-label="Tempo até a próxima atualização"
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={Math.round(
+                          ((BOOKING_STATUS_REFRESH_SECONDS - bookingRefreshCountdown)
+                            / BOOKING_STATUS_REFRESH_SECONDS) * 100,
+                        )}
+                        aria-valuetext={isRefreshingBookings
+                          ? 'Atualizando o status das passagens'
+                          : `Atualiza em ${bookingRefreshCountdown} segundos`}
+                      >
+                        <span
+                          className="customer-booking-refresh__progress"
+                          style={{
+                            width: `${Math.round(
+                              ((BOOKING_STATUS_REFRESH_SECONDS - bookingRefreshCountdown)
+                                / BOOKING_STATUS_REFRESH_SECONDS) * 100,
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                      {bookingRefreshError && (
+                        <p className="customer-booking-refresh__error" role="alert">
+                          Não foi possível atualizar o status: {bookingRefreshError}
+                        </p>
                       )}
-                    </article>
-                  ))}
-                </div>
+                    </div>
+                  )}
+                  {visibleBookings.length === 0 ? (
+                    <p className="management-empty">Nenhuma passagem neste status.</p>
+                  ) : (
+                    <div className="management-trip-list">
+                      {visibleBookings.map((booking) => {
+                        const isTravelPast = isTripDeparturePassed(
+                          booking.travel_date,
+                          booking.departure,
+                          currentTime,
+                        );
+                        const hasBookingNumber = booking.booking_number !== null
+                          && booking.booking_number !== undefined;
+                        const bookingReference = hasBookingNumber
+                          ? `#${booking.booking_number}`
+                          : booking.id;
+                        const bookingReferenceLabel = hasBookingNumber
+                          ? 'Número da passagem'
+                          : 'ID da passagem';
+
+                        return (
+                          <article
+                            className={`management-saved-trip customer-booking-trip customer-booking-trip--${isTravelPast ? 'past' : 'upcoming'}`}
+                            key={booking.id}
+                          >
+                            <strong>{booking.route}</strong>
+                            <span>
+                              {formatTravelDate(booking.travel_date)} · {formatTripTime(booking.departure)}
+                            </span>
+                            <div className="customer-booking-reference">
+                              <div className="customer-booking-reference__details">
+                                <span>{bookingReferenceLabel}</span>
+                                <code>{bookingReference}</code>
+                              </div>
+                              <button
+                                className="button button--secondary customer-booking-reference__copy"
+                                type="button"
+                                onClick={() => copyBookingId(bookingReference)}
+                              >
+                                {copiedBookingId === bookingReference
+                                  ? 'Copiado!'
+                                  : hasBookingNumber
+                                    ? 'Copiar número'
+                                    : 'Copiar ID'}
+                              </button>
+                            </div>
+                            {bookingIdCopyError === bookingReference && (
+                              <p className="customer-booking-reference__error" role="alert">
+                                Não foi possível copiar. Selecione e copie o código manualmente.
+                              </p>
+                            )}
+                            <div className="customer-booking-created">
+                              <span>Pedido feito em</span>
+                              <time dateTime={booking.created_at}>
+                                {formatBookingDateTime(booking.created_at)}
+                              </time>
+                            </div>
+                            <span>{booking.passengers} passageiro(s)</span>
+                            <span>{paymentLabels[booking.payment_status] ?? booking.payment_status}</span>
+                            {booking.payment_amount !== null && (
+                              <span>
+                                Total: {new Intl.NumberFormat('pt-BR', {
+                                  style: 'currency',
+                                  currency: 'BRL',
+                                }).format(booking.payment_amount)}
+                              </span>
+                            )}
+                            {booking.payment_status === 'pending' && booking.payment_method === 'pix' && (
+                              <>
+                                <button
+                                  className="button button--secondary customer-pending-pix__toggle"
+                                  type="button"
+                                  disabled={pendingPixLoadingId !== ''}
+                                  aria-expanded={pendingPixBookingId === booking.id && pendingPix !== null}
+                                  aria-controls={`pending-pix-${booking.id}`}
+                                  onClick={() => openPendingPix(booking)}
+                                >
+                                  {pendingPixLoadingId === booking.id
+                                    ? 'Buscando Pix...'
+                                    : pendingPixBookingId === booking.id && pendingPix
+                                      ? 'Ocultar Pix'
+                                      : 'Ver Pix pendente'}
+                                </button>
+                                {pendingPixBookingId === booking.id && pendingPix && (
+                                  <section
+                                    className="customer-pending-pix"
+                                    id={`pending-pix-${booking.id}`}
+                                    aria-label="Pix pendente"
+                                  >
+                                    <p>Escaneie o QR Code ou copie o código Pix.</p>
+                                    {pendingPixExpiration && (
+                                      <p className="customer-pending-pix__expires">
+                                        QR Code válido até às <strong>{pendingPixExpiration}</strong>.
+                                      </p>
+                                    )}
+                                    {pendingPix.qrCodeBase64 && (
+                                      <img
+                                        className="booking-payment__qr"
+                                        src={`data:image/png;base64,${pendingPix.qrCodeBase64}`}
+                                        alt="QR Code Pix da passagem"
+                                        width="240"
+                                        height="240"
+                                      />
+                                    )}
+                                    <p className="booking-payment__total">
+                                      <span>Total do pedido</span>
+                                      <strong>
+                                        {new Intl.NumberFormat('pt-BR', {
+                                          style: 'currency',
+                                          currency: 'BRL',
+                                        }).format(pendingPix.amount)}
+                                      </strong>
+                                    </p>
+                                    <textarea
+                                      className="customer-pending-pix__code"
+                                      aria-label="Pix Copia e Cola"
+                                      readOnly
+                                      rows={3}
+                                      value={pendingPix.pixCopyPaste}
+                                    />
+                                    <button
+                                      className="button button--primary booking-payment__copy"
+                                      type="button"
+                                      onClick={copyPendingPix}
+                                    >
+                                      {copiedPendingPix ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
+                                    </button>
+                                    <p className="customer-pending-pix__status" role="status">
+                                      Aguardando confirmação do pagamento.
+                                    </p>
+                                  </section>
+                                )}
+                                {pendingPixBookingId === booking.id && pendingPixLoadingId === '' && pendingPixError && (
+                                  <p className="management-error" role="alert">{pendingPixError}</p>
+                                )}
+                              </>
+                            )}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
               )}
             </>
           ) : (
@@ -417,18 +949,6 @@ function CustomerPortalPage() {
                 </form>
               ) : (
                 <form className="management-form" onSubmit={submit} autoComplete="on">
-                  {isSignUp && (
-                    <label>
-                      Nome
-                      <input
-                        name="customerName"
-                        autoComplete="section-customer name"
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        required
-                      />
-                    </label>
-                  )}
                   <label>
                     E-mail
                     <input
@@ -447,17 +967,14 @@ function CustomerPortalPage() {
                     <input
                       type="password"
                       name="customerPassword"
-                      autoComplete={isSignUp
-                        ? 'section-customer new-password'
-                        : 'section-customer current-password'}
-                      minLength={isSignUp ? 8 : undefined}
+                      autoComplete="section-customer current-password"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       required
                     />
                   </label>
                   <button className="button button--primary" disabled={submitting}>
-                    {submitting ? 'Aguarde...' : isSignUp ? 'Criar conta' : 'Entrar'}
+                    {submitting ? 'Aguarde...' : 'Entrar'}
                   </button>
                 </form>
               )}
@@ -486,21 +1003,12 @@ function CustomerPortalPage() {
                     </svg>
                     Continuar com Google
                   </button>
-                  {!isSignUp && (
-                    <button className="text-button" type="button" onClick={() => setIsResetRequest(true)}>
-                      Esqueci minha senha
-                    </button>
-                  )}
                   <button
                     className="text-button"
                     type="button"
-                    onClick={() => {
-                      setIsSignUp((current) => !current);
-                      setError('');
-                      setMessage('');
-                    }}
+                    onClick={() => setIsResetRequest(true)}
                   >
-                    {isSignUp ? 'Já tenho uma conta' : 'Criar conta de passageiro'}
+                    Esqueci minha senha
                   </button>
                 </>
               )}
@@ -535,8 +1043,14 @@ function CustomerPortalPage() {
               <path d="m6 6 12 12M18 6 6 18" />
             </svg>
           </button>
-          <h2>Crie sua senha</h2>
-          <p>Use o e-mail da compra para confirmar sua conta e consultar suas passagens.</p>
+          <SectionHeading
+            as="h2"
+            label="Crie sua senha"
+            info="Use o e-mail da compra para confirmar sua conta e consultar suas passagens."
+            usePortal={false}
+          >
+            Crie sua senha
+          </SectionHeading>
         </div>
         {error && <p className="management-error" role="alert">{error}</p>}
         {message ? (
@@ -588,7 +1102,6 @@ function CustomerPortalPage() {
             type="button"
             onClick={() => {
               setShowFirstAccess(false);
-              setIsSignUp(false);
               setError('');
             }}
           >
@@ -596,7 +1109,11 @@ function CustomerPortalPage() {
           </button>
         )}
       </dialog>
-      <BrandFooter />
+      <BrandFooter above="customer" />
+      <CustomerBottomNav
+        clientSlug={clientSlug}
+        whatsappContactUrl={whatsappContactUrl}
+      />
     </div>
   );
 }

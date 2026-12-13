@@ -1,7 +1,10 @@
 import logo from '../assets/renan-cordeiro-ramos.svg';
 
 function BrandFooter({ above = '' }) {
-  const className = ['brand-footer', above && `brand-footer--above-${above}-nav`]
+  const className = [
+    'brand-footer',
+    above ? `brand-footer--above-${above}-nav` : 'brand-footer--flow',
+  ]
     .filter(Boolean)
     .join(' ');
 

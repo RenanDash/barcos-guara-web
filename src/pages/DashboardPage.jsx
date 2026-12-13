@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
+import ManagementError from '../components/ManagementError';
+import SectionHeading from '../components/SectionHeading';
 import {
   EXPENSE_CATEGORIES,
   getExpenses,
@@ -150,15 +152,18 @@ function DashboardReport({ client, report }) {
         <div className="reports-page__title">
           <div>
             <span className="report-demo-label">DADOS FICTÍCIOS PARA DEMONSTRAÇÃO</span>
-            <h1>Dashboard · {client.name}</h1>
-            <p>Indicadores e gráficos do período selecionado.</p>
+            <SectionHeading
+              as="h1"
+              label={`Dashboard de ${client.name}`}
+              info="Indicadores e gráficos do período selecionado."
+            >
+              Dashboard · {client.name}
+            </SectionHeading>
           </div>
         </div>
 
         {expenseState.error && (
-          <p className="management-error" role="alert">
-            Não foi possível carregar os gastos: {expenseState.error}
-          </p>
+          <ManagementError message={`Não foi possível carregar os gastos: ${expenseState.error}`} />
         )}
 
         <section className="report-panel dashboard-filters">
@@ -220,11 +225,17 @@ function DashboardReport({ client, report }) {
 
         <section className="report-panel">
           <div className="section-head">
-            <h2>Gastos lançados no período</h2>
-            <p>
-              Gastos registrados no banco de dados: {currency.format(loggedExpensesTotal)}.
-              {' '}Cada gasto recorrente entra uma vez por mês a partir da data cadastrada.
-            </p>
+            <SectionHeading
+              label="Gastos lançados no período"
+              info={(
+                <>
+                  Gastos registrados no banco de dados: {currency.format(loggedExpensesTotal)}.
+                  {' '}Cada gasto recorrente entra uma vez por mês a partir da data cadastrada.
+                </>
+              )}
+            >
+              Gastos lançados no período
+            </SectionHeading>
           </div>
           {expenseOccurrences.length === 0 ? (
             <p className="dashboard-empty">Nenhum gasto lançado neste período.</p>
@@ -251,8 +262,12 @@ function DashboardReport({ client, report }) {
 
         <section className="report-panel">
           <div className="section-head">
-            <h2>Faturamento, custos e lucro por dia</h2>
-            <p>Valores diários dentro do período selecionado.</p>
+            <SectionHeading
+              label="Faturamento, custos e lucro por dia"
+              info="Valores diários dentro do período selecionado."
+            >
+              Faturamento, custos e lucro por dia
+            </SectionHeading>
           </div>
           <div className="dashboard-legend">
             <span><i className="dashboard-legend__revenue" />Faturamento</span>
@@ -285,8 +300,12 @@ function DashboardReport({ client, report }) {
         <div className="reports-grid">
           <section className="report-panel">
             <div className="section-head">
-              <h2>Gastos por categoria</h2>
-              <p>Gastos lançados no período: {currency.format(loggedExpensesTotal)}</p>
+              <SectionHeading
+                label="Gastos por categoria"
+                info={`Gastos lançados no período: ${currency.format(loggedExpensesTotal)}`}
+              >
+                Gastos por categoria
+              </SectionHeading>
             </div>
             {loggedExpensesByCategory.length === 0 ? (
               <p className="dashboard-empty">Nenhum gasto lançado neste período.</p>
@@ -301,8 +320,12 @@ function DashboardReport({ client, report }) {
 
           <section className="report-panel">
             <div className="section-head">
-              <h2>Receita por tipo de viagem</h2>
-              <p>Reservas e faturamento por categoria.</p>
+              <SectionHeading
+                label="Receita por tipo de viagem"
+                info="Reservas e faturamento por categoria."
+              >
+                Receita por tipo de viagem
+              </SectionHeading>
             </div>
             <BreakdownChart
               items={selectedTripTypes.map((item) => ({
@@ -316,8 +339,12 @@ function DashboardReport({ client, report }) {
 
           <section className="report-panel">
             <div className="section-head">
-              <h2>Rotas com maior faturamento</h2>
-              <p>Principais trajetos do período.</p>
+              <SectionHeading
+                label="Rotas com maior faturamento"
+                info="Principais trajetos do período."
+              >
+                Rotas com maior faturamento
+              </SectionHeading>
             </div>
             <BreakdownChart
               items={selectedRoutes.map((route) => ({
@@ -331,8 +358,12 @@ function DashboardReport({ client, report }) {
 
           <section className="report-panel">
             <div className="section-head">
-              <h2>Situação das reservas</h2>
-              <p>{totals.reservations} reservas no total.</p>
+              <SectionHeading
+                label="Situação das reservas"
+                info={`${totals.reservations} reservas no total.`}
+              >
+                Situação das reservas
+              </SectionHeading>
             </div>
             <BreakdownChart
               items={selectedStatuses.map((status) => ({

@@ -17,7 +17,11 @@ function getSupabaseCredentials() {
 export function getSupabase() {
   const { url, anonKey } = getSupabaseCredentials();
   if (!client) {
-    client = createClient(url, anonKey);
+    const path = window.location.pathname.replace(/\/+$/, '') || '/';
+    const isManagerAuthCallback = path === '/login' || path === '/gerenciamento';
+    client = createClient(url, anonKey, {
+      auth: { detectSessionInUrl: isManagerAuthCallback },
+    });
   }
 
   return client;
@@ -27,7 +31,10 @@ export function getCustomerSupabase() {
   const { url, anonKey } = getSupabaseCredentials();
   if (!customerClient) {
     customerClient = createClient(url, anonKey, {
-      auth: { storageKey: `customer-auth-${new URL(url).hostname}` },
+      auth: {
+        storageKey: `customer-auth-${new URL(url).hostname}`,
+        detectSessionInUrl: true,
+      },
     });
   }
 

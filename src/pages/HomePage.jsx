@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import HomeBottomNav from '../components/HomeBottomNav';
+import SectionHeading from '../components/SectionHeading';
 import homePromoImage from '../assets/home-promo.jpg';
 import passengerBoatImage from '../assets/passenger-boat.jpg';
 
@@ -153,8 +154,12 @@ function HomePage({ clients, clientsError = '' }) {
           <section className="section" id="taxis-nauticos">
             <div className="container">
               <div className="section-head">
-                <h2>Táxis náuticos disponíveis</h2>
-                <p>Escolha uma empresa para consultar rotas, horários e tarifas.</p>
+                <SectionHeading
+                  label="Táxis náuticos disponíveis"
+                  info="Escolha uma empresa para consultar rotas, horários e tarifas."
+                >
+                  Táxis náuticos disponíveis
+                </SectionHeading>
               </div>
 
               {clientsError && (
@@ -177,8 +182,17 @@ function HomePage({ clients, clientsError = '' }) {
                       />
 
                       <div className="client-card__body">
-                        <h3>{client.name}</h3>
-                        <p>{client.subtitle}</p>
+                        {client.subtitle ? (
+                          <SectionHeading
+                            as="h3"
+                            label={client.name}
+                            info={client.subtitle}
+                          >
+                            {client.name}
+                          </SectionHeading>
+                        ) : (
+                          <h3>{client.name}</h3>
+                        )}
                         <Link className="button button--primary" to={`/${client.slug}`}>
                           Ver horários
                         </Link>

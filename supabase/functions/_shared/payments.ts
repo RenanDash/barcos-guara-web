@@ -69,7 +69,13 @@ export async function reconcilePayment(
   admin: SupabaseClient,
   booking: BookingPayment,
   paymentId: string,
-): Promise<{ status: string; expiresAt: string; amount: number }> {
+): Promise<{
+  status: string;
+  expiresAt: string;
+  amount: number;
+  pixCopyPaste?: string | null;
+  qrCodeBase64?: string | null;
+}> {
   if (booking.provider_payment_id !== paymentId) {
     throw new Error("Payment reference does not match the reservation.");
   }
@@ -144,6 +150,12 @@ export async function reconcilePayment(
     status: current.payment_status,
     expiresAt: booking.payment_expires_at,
     amount: booking.payment_amount,
+    pixCopyPaste: current.payment_status === "pending"
+      ? payment.point_of_interaction?.transaction_data?.qr_code ?? null
+      : null,
+    qrCodeBase64: current.payment_status === "pending"
+      ? payment.point_of_interaction?.transaction_data?.qr_code_base64 ?? null
+      : null,
   };
 }
 

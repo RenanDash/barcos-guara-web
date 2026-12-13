@@ -4,6 +4,7 @@ import {
   formatBrazilianPhone,
   formatCurrencyInput,
   formatCurrencyValue,
+  isValidEmail,
   normalizeEmail,
   parseCurrencyValue,
 } from './inputMasks.js';
@@ -16,6 +17,13 @@ test('formats Brazilian phone numbers without losing the country code', () => {
 
 test('normalizes email casing and whitespace', () => {
   assert.equal(normalizeEmail('  Pessoa @EXEMPLO.com '), 'pessoa@exemplo.com');
+});
+
+test('validates booking email presence, format, and maximum length', () => {
+  assert.equal(isValidEmail('Pessoa@exemplo.com'), true);
+  assert.equal(isValidEmail(''), false);
+  assert.equal(isValidEmail('nao-e-email'), false);
+  assert.equal(isValidEmail(`${'a'.repeat(246)}@exemplo.com`), false);
 });
 
 test('formats and parses currency values in Brazilian reais', () => {

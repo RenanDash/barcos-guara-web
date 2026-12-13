@@ -29,6 +29,11 @@ export function normalizeEmail(value) {
   return String(value ?? '').replace(/\s/g, '').toLowerCase();
 }
 
+export function isValidEmail(value) {
+  const email = normalizeEmail(value);
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
 export function parseCurrencyValue(value) {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null;

@@ -5,6 +5,7 @@ import { reconcilePayment } from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function getPreferenceErrorDetails(value: unknown) {
   if (typeof value !== "object" || value === null) return {};
@@ -77,6 +78,14 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Dados de pagamento inválidos." }, 400);
     }
 
+    const bookingEmail = typeof booking.email === "string"
+      ? booking.email.trim().toLowerCase()
+      : "";
+    if (bookingEmail.length > 254 || !emailPattern.test(bookingEmail)) {
+      return jsonResponse({ error: "Informe um e-mail válido para registrar a reserva." }, 400);
+    }
+    const normalizedBooking = { ...booking, email: bookingEmail };
+
     const admin = createAdminClient();
     const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, clientSlug);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
@@ -84,7 +93,7 @@ Deno.serve(async (request) => {
 
     const { data: hold, error: holdError } = await admin.rpc("create_pending_booking_with_method", {
       p_client_slug: clientSlug,
-      p_booking: booking,
+      p_booking: normalizedBooking,
       p_booking_id: bookingId,
       p_checkout_token: checkoutToken,
       p_expires_at: expiresAt,
@@ -146,8 +155,8 @@ Deno.serve(async (request) => {
               currency_id: "BRL",
             }],
             payer: {
-              name: String(booking.nome).trim(),
-              email: String(booking.email).trim().toLowerCase(),
+              name: String(normalizedBooking.nome).trim(),
+              email: normalizedBooking.email,
             },
             external_reference: bookingId,
             notification_url: `${requiredEnv("SUPABASE_URL")}/functions/v1/mercadopago-webhook?client_slug=${encodeURIComponent(clientSlug)}`,
@@ -234,9 +243,9 @@ Deno.serve(async (request) => {
         },
         body: JSON.stringify({
           transaction_amount: Number(hold.amount),
-          description: `Passagem náutica - ${booking.route}`,
+          description: `Passagem náutica - ${normalizedBooking.route}`,
           payment_method_id: "pix",
-          payer: { email: String(booking.email).trim().toLowerCase() },
+          payer: { email: normalizedBooking.email },
           external_reference: bookingId,
           date_of_expiration: hold.expiresAt,
           notification_url: `${requiredEnv("SUPABASE_URL")}/functions/v1/mercadopago-webhook`,

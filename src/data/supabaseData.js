@@ -38,6 +38,14 @@ export async function saveManagerPrimaryColor(clientSlug, primaryColor) {
   throwOnError(error);
 }
 
+export async function saveManagerWhatsAppNumber(clientSlug, whatsappNumber) {
+  const { error } = await getSupabase().rpc('save_manager_whatsapp_number', {
+    p_client_slug: clientSlug,
+    p_whatsapp_number: whatsappNumber || null,
+  });
+  throwOnError(error);
+}
+
 export async function getManagerSlug() {
   const supabase = getSupabase();
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();

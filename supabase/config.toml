@@ -16,9 +16,18 @@ verify_jwt = false
 [functions.pix-payment-status]
 verify_jwt = false
 
+[functions.resume-pix-payment]
+verify_jwt = false
+
 [auth]
-additional_redirect_urls = []
-site_url = "http://localhost:3000"
+additional_redirect_urls = [
+  "http://localhost:5173/**",
+  "https://taxi-nautico-teste.web.app/**",
+  "https://taxi-nautico-renanzinho.web.app/**",
+  "https://taxi-nautico-renanzinho.firebaseapp.com/**",
+  "https://www.taxinautico.com.br/**"
+]
+site_url = "https://taxi-nautico-teste.web.app"
 
 [auth.email]
 enable_confirmations = true
