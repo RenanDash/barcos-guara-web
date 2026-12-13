@@ -27,14 +27,18 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
    depois das migrações anteriores.
 7. Para permitir que cada gerente escolha a cor principal da página do cliente,
    execute [`supabase/migrations/20261208000000_manager_primary_color.sql`](./supabase/migrations/20261208000000_manager_primary_color.sql).
-8. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
+8. Para reajustar gastos recorrentes a partir do próximo mês, execute
+   [`supabase/migrations/20261213061650_recurring_expense_amount_adjustments.sql`](./supabase/migrations/20261213061650_recurring_expense_amount_adjustments.sql).
+   O valor atual é preservado neste mês; o reajuste passa a valer no primeiro dia
+   do mês seguinte e também é usado nas estimativas do dashboard.
+9. Para criar um gerente de demonstração, abra **Authentication → Users → Add user**
    e cadastre o e-mail `teste@manager.barcos-guara.invalid` com uma senha temporária
    de pelo menos 12 caracteres. Depois execute
    [`supabase/seed-renanzinho.sql`](./supabase/seed-renanzinho.sql) no SQL Editor.
    O script cadastra o cliente Renanzinho, uma empresa, um barco, horários diários
    fictícios e vincula o gerente ao cliente. A rota e o preço são apenas para teste;
    substitua-os antes de aceitar reservas reais.
-9. Copie `.env.example` para `.env` e preencha:
+10. Copie `.env.example` para `.env` e preencha:
    - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
      (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
    - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para a migração de
@@ -177,9 +181,14 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
   logs das Edge Functions no painel Supabase; erros de secrets ou de
   autenticação aparecem ali.
 
-## Dados de demonstração
+## Dados do dashboard
 
-Os indicadores e gráficos em `src/data/demoReports.json` são demonstrativos.
-Reservas, barcos, horários e gastos são persistidos no Supabase. Cada pagamento
-pendente mantém a vaga por 15 minutos; se não for aprovado nesse prazo, a
-reserva expira e a vaga volta a ficar disponível.
+Os indicadores do dashboard são calculados com reservas e gastos do Supabase,
+limitados à empresa do gerente autenticado. Receitas usam a data de confirmação
+do pagamento; registros sem essa data não são atribuídos a um período. Gastos
+recorrentes são estimados em cada mês com o valor efetivo naquela data. O dashboard
+também mostra as viagens pagas cuja saída ainda não aconteceu.
+Para preencher a data automaticamente nos próximos pagamentos, aplique a migration
+`supabase/migrations/20261213050000_capture_booking_payment_confirmation.sql`.
+Cada pagamento pendente mantém a vaga por 15 minutos; se não for aprovado nesse
+prazo, a reserva expira e a vaga volta a ficar disponível.

@@ -41,6 +41,22 @@ export function getCustomerSupabase() {
   return customerClient;
 }
 
+export async function fetchAllSupabaseRows(createQuery) {
+  const pageSize = 1000;
+  const rows = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await createQuery()
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(formatSupabaseError(error));
+
+    rows.push(...data);
+    if (data.length < pageSize) return rows;
+    offset += pageSize;
+  }
+}
+
 export function formatSupabaseError(error) {
   const message = error?.message ?? '';
   const normalizedMessage = message.toLowerCase();

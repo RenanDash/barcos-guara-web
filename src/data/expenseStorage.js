@@ -1,4 +1,4 @@
-import { getSupabase, formatSupabaseError } from './supabase';
+import { fetchAllSupabaseRows, formatSupabaseError, getSupabase } from './supabase.js';
 
 export const EXPENSE_CATEGORIES = [
   { value: 'combustivel', label: 'Combustível' },
@@ -9,12 +9,12 @@ export const EXPENSE_CATEGORIES = [
 ];
 
 export async function getExpenses(clientSlug) {
-  const { data, error } = await getSupabase()
+  const data = await fetchAllSupabaseRows(() => getSupabase()
     .from('expenses')
-    .select('id, expense_date, category, description, amount, recurring')
+    .select('id, expense_date, category, description, amount, recurring, amount_adjustments')
     .eq('client_slug', clientSlug)
-    .order('expense_date', { ascending: false });
-  if (error) throw new Error(formatSupabaseError(error));
+    .order('expense_date', { ascending: false })
+    .order('id'));
   return data.map((expense) => ({
     id: expense.id,
     date: expense.expense_date,
@@ -22,6 +22,9 @@ export async function getExpenses(clientSlug) {
     description: expense.description,
     amount: Number(expense.amount),
     recurring: expense.recurring,
+    amountAdjustments: Array.isArray(expense.amount_adjustments)
+      ? expense.amount_adjustments
+      : [],
   }));
 }
 
@@ -31,6 +34,43 @@ export async function saveExpenses(clientSlug, expenses) {
     p_expenses: expenses,
   });
   if (error) throw new Error(formatSupabaseError(error));
+}
+
+export async function scheduleExpenseAmountAdjustment(
+  clientSlug,
+  expenseId,
+  effectiveDate,
+  amount,
+) {
+  const { error } = await getSupabase().rpc('schedule_expense_amount_adjustment', {
+    p_client_slug: clientSlug,
+    p_expense_id: expenseId,
+    p_effective_date: effectiveDate,
+    p_amount: amount,
+  });
+  if (error) throw new Error(formatSupabaseError(error));
+}
+
+export function getNextMonthStartDate(date) {
+  const [year, month] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+}
+
+export function getExpenseAmountForDate(expense, date) {
+  const adjustments = Array.isArray(expense.amountAdjustments)
+    ? expense.amountAdjustments
+      .filter((adjustment) => (
+        typeof adjustment?.effectiveDate === 'string'
+        && adjustment.effectiveDate <= date
+        && Number.isFinite(Number(adjustment.amount))
+      ))
+      .sort((first, second) => first.effectiveDate.localeCompare(second.effectiveDate))
+    : [];
+
+  return adjustments.reduce(
+    (amount, adjustment) => Number(adjustment.amount),
+    Number(expense.amount),
+  );
 }
 
 function monthlyOccurrenceDate(startDate, year, month) {
@@ -67,7 +107,11 @@ export function getExpenseOccurrences(expenses, startDate, endDate) {
       const occurrenceDate = monthlyOccurrenceDate(expense.date, year, month);
 
       if (occurrenceDate >= startDate && occurrenceDate <= endDate) {
-        occurrences.push({ ...expense, occurrenceDate });
+        occurrences.push({
+          ...expense,
+          amount: getExpenseAmountForDate(expense, occurrenceDate),
+          occurrenceDate,
+        });
       }
     }
 

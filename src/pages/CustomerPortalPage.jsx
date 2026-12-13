@@ -799,7 +799,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                           ? `#${booking.booking_number}`
                           : booking.id;
                         const bookingReferenceLabel = hasBookingNumber
-                          ? 'Número da passagem'
+                          ? 'Id da passagem'
                           : 'ID da passagem';
 
                         return (

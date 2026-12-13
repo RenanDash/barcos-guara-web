@@ -26,9 +26,8 @@ export function formatWhatsAppNumberForInput(value) {
   return `(${localNumber.slice(0, 2)}) ${subscriberNumber.slice(0, splitAt)}-${subscriberNumber.slice(splitAt)}`;
 }
 
-export function getWhatsAppContactUrl(value) {
+export function getWhatsAppContactUrl(value, message = 'Olá! Tenho uma dúvida sobre as viagens.') {
   const number = normalizeWhatsAppNumber(value);
   if (!number) return '';
-  const message = encodeURIComponent('Olá! Tenho uma dúvida sobre as viagens.');
-  return `https://wa.me/${number}?text=${message}`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }

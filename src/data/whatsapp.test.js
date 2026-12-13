@@ -22,3 +22,13 @@ test('rejects invalid numbers and builds a WhatsApp contact link', () => {
   assert.equal(url.pathname, '/5511999991234');
   assert.match(url.searchParams.get('text'), /dúvida/);
 });
+
+test('builds a WhatsApp contact link with a custom message', () => {
+  const url = new URL(getWhatsAppContactUrl(
+    '(11) 99999-1234',
+    'Olá, Ana! Estou entrando em contato sobre sua passagem.',
+  ));
+
+  assert.equal(url.pathname, '/5511999991234');
+  assert.equal(url.searchParams.get('text'), 'Olá, Ana! Estou entrando em contato sobre sua passagem.');
+});

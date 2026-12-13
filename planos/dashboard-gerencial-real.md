@@ -1,5 +1,7 @@
 # Plano: dashboard gerencial com dados reais
 
+> Status: implementado no código local. A migration que registra a confirmação dos próximos pagamentos ainda precisa ser aplicada ao Supabase; pagamentos históricos sem data continuam identificados como não atribuíveis a um período.
+
 ## Objetivo
 
 Transformar o dashboard em uma visão confiável para o gerente acompanhar dinheiro recebido, custos informados e operação. O painel deve mostrar claramente o período, a origem dos dados e qualquer limitação, sem completar lacunas com estimativas apresentadas como fatos.
@@ -37,6 +39,18 @@ Quando houver dados suficientes, comparar os cartões financeiros com o período
 - Usar datas e fuso de São Paulo.
 - Para indicadores financeiros, filtrar pela confirmação do pagamento.
 - Para desempenho de viagens, filtrar pela data da viagem e indicar isso no título ou legenda. Não misturar as duas datas sem deixar explícito.
+
+### Apresentação responsiva: celular primeiro
+
+- Projetar primeiro para telas estreitas, considerando uso com uma mão e consultas rápidas durante a operação. O layout deve funcionar sem rolagem horizontal da página.
+- Manter no dashboard o menu superior e o menu inferior usados no gerenciamento, preservando os destinos e a navegação existentes. Em telas pequenas, adaptar sua disposição sem ocultar nenhum dos menus e reservar espaço para que eles não cubram filtros, cartões, gráficos ou ações.
+- No celular, priorizar no início: receita recebida, despesas e resultado estimado; organizar os demais cartões em duas colunas quando houver espaço e em uma coluna em telas muito estreitas. Evitar cartões altos com informação secundária.
+- Deixar o período fácil de alterar: atalhos compactos para períodos comuns e campos de data que não ocupem a tela inteira. Manter sempre visível qual período está aplicado.
+- Exibir gráficos em coluna única, com rótulos e valores legíveis sem depender de hover. Usar barras/listas ordenadas para recebimentos por tipo e categorias de despesas; limitar detalhes secundários sem esconder totais ou categorias relevantes.
+- Mostrar próximas viagens como lista compacta, com horário, ocupação e pendências mais importantes. Não exigir abrir um gráfico para encontrar uma ação urgente.
+- Garantir alvos de toque confortáveis, contraste, textos que não sejam cortados e estados de carregamento/erro que caibam em telas pequenas.
+- Em desktop, expandir para uma grade de cartões de resumo e painéis de gráficos em duas colunas, aproveitando a largura para comparações e detalhes sem alterar as métricas ou sua ordem de prioridade.
+- Usar pontos de quebra para reorganizar componentes, não apenas reduzir o tamanho do dashboard desktop. Validar visualmente em um celular estreito, um celular largo e uma tela desktop.
 
 ### Gráficos prioritários
 
@@ -85,3 +99,5 @@ O banco não registra se uma viagem foi efetivamente realizada. Até existir ess
 - Dados ausentes, erros e falta de movimento têm estados visuais distintos; nenhum valor é inventado ou apresentado como zero válido após falha.
 - O gerente de uma empresa não consegue consultar ou agregar dados de outra empresa.
 - A tela funciona para clientes sem reservas e não os classifica como indisponíveis.
+- Em celular, os cartões e gráficos são legíveis, operáveis por toque e não causam rolagem horizontal; em desktop, os painéis aproveitam a largura sem prejudicar a hierarquia do conteúdo.
+- O dashboard mantém os menus superior e inferior em celular e desktop, sem sobreposição ou perda de acesso às ações e seções existentes.

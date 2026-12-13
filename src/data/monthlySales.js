@@ -28,10 +28,10 @@ function monthKeyFromTimestamp(timestamp) {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
-function monthStartTimestamp(monthKey) {
-  const [year, month] = monthKey.split('-').map(Number);
-  const localMonthStartAsUtc = Date.UTC(year, month - 1, 1);
-  let timestamp = localMonthStartAsUtc;
+function dateStartTimestamp(dateKey) {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const localDateStartAsUtc = Date.UTC(year, month - 1, day);
+  let timestamp = localDateStartAsUtc;
 
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const parts = getSaoPauloDateParts(new Date(timestamp));
@@ -44,12 +44,21 @@ function monthStartTimestamp(monthKey) {
       parts.second,
     );
     const offset = localDateAsUtc - timestamp;
-    const adjustedTimestamp = localMonthStartAsUtc - offset;
+    const adjustedTimestamp = localDateStartAsUtc - offset;
     if (adjustedTimestamp === timestamp) break;
     timestamp = adjustedTimestamp;
   }
 
   return new Date(timestamp).toISOString();
+}
+
+function monthStartTimestamp(monthKey) {
+  const [year, month] = monthKey.split('-').map(Number);
+  return dateStartTimestamp(`${year}-${String(month).padStart(2, '0')}-01`);
+}
+
+export function getSaoPauloDateStartTimestamp(dateKey) {
+  return dateStartTimestamp(dateKey);
 }
 
 export function getMonthlySalesPeriod(now = new Date(), monthCount = 12) {
@@ -78,9 +87,9 @@ export function summarizeMonthlySales(bookings, monthKeys) {
   }]));
 
   bookings.forEach((booking) => {
-    if (booking.payment_status !== 'paid') return;
+    if (booking.payment_status !== 'paid' || !booking.payment_confirmed_at) return;
 
-    const summary = summaries.get(monthKeyFromTimestamp(booking.created_at));
+    const summary = summaries.get(monthKeyFromTimestamp(booking.payment_confirmed_at));
     if (!summary) return;
 
     const passengers = Number(booking.passengers);
