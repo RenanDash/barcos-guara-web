@@ -23,6 +23,23 @@ export interface MercadoPagoPayment {
   };
 }
 
+export interface MercadoPagoRefund {
+  id: number | string;
+  payment_id: number | string;
+  amount: number;
+  status: string;
+}
+
+export class MercadoPagoRefundError extends Error {
+  status: number;
+
+  constructor(status: number) {
+    super("Could not request the Mercado Pago refund.");
+    this.name = "MercadoPagoRefundError";
+    this.status = status;
+  }
+}
+
 export interface BookingPayment {
   id: string;
   client_slug: string;
@@ -49,7 +66,12 @@ export async function fetchMercadoPagoPayment(
 export async function refundPayment(
   accessToken: string,
   paymentId: string,
-): Promise<void> {
+  amount: number,
+  idempotencyKey: string,
+): Promise<MercadoPagoRefund> {
+  if (!Number.isFinite(amount) || amount <= 0 || !idempotencyKey) {
+    throw new Error("Refund amount and idempotency key are required.");
+  }
   const response = await fetch(
     `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
     {
@@ -57,12 +79,65 @@ export async function refundPayment(
       headers: {
         Authorization: `Bearer ${accessToken}`,
         "Content-Type": "application/json",
-        "X-Idempotency-Key": `pix-refund-${paymentId}`,
+        "X-Idempotency-Key": idempotencyKey,
       },
-      body: "{}",
+      body: JSON.stringify({ amount }),
     },
   );
-  if (!response.ok) throw new Error("Could not refund the payment.");
+  if (!response.ok) throw new MercadoPagoRefundError(response.status);
+  return await response.json() as MercadoPagoRefund;
+}
+
+export async function fetchMercadoPagoRefunds(
+  accessToken: string,
+  paymentId: string,
+): Promise<MercadoPagoRefund[]> {
+  const response = await fetch(
+    `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}/refunds`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!response.ok) throw new Error("Could not load Mercado Pago refunds.");
+  const refunds = await response.json();
+  if (!Array.isArray(refunds)) throw new Error("Mercado Pago returned an invalid refund list.");
+  return refunds as MercadoPagoRefund[];
+}
+
+export async function reconcileBookingCancellationRefunds(
+  admin: SupabaseClient,
+  bookingId: string,
+  paymentId: string,
+  accessToken: string,
+): Promise<void> {
+  const { data: cancellations, error } = await admin
+    .from("booking_cancellations")
+    .select("id, provider_refund_id")
+    .eq("booking_id", bookingId)
+    .eq("status", "refund_pending")
+    .not("provider_refund_id", "is", null);
+  if (error) throw new Error("Could not load pending booking cancellation refunds.");
+  if (!cancellations?.length) return;
+
+  const refunds = await fetchMercadoPagoRefunds(accessToken, paymentId);
+  for (const cancellation of cancellations) {
+    const refund = refunds.find((item) => String(item.id) === cancellation.provider_refund_id);
+    if (!refund || String(refund.payment_id) !== paymentId) continue;
+
+    const providerStatus = refund.status === "approved"
+      ? "approved"
+      : refund.status === "pending"
+        ? "pending"
+        : "rejected";
+    const { error: settleError } = await admin.rpc("settle_booking_cancellation_refund", {
+      p_cancellation_id: cancellation.id,
+      p_provider_refund_id: String(refund.id),
+      p_provider_status: providerStatus,
+      p_actual_amount: Number(refund.amount),
+      p_failure_reason: providerStatus === "rejected"
+        ? "O Mercado Pago não confirmou o reembolso."
+        : null,
+    });
+    if (settleError) throw new Error("Could not reconcile a booking cancellation refund.");
+  }
 }
 
 export async function reconcilePayment(
@@ -114,9 +189,31 @@ export async function reconcilePayment(
   });
   if (settleError) throw new Error("Could not update the reservation payment status.");
 
+  if (payment.status === "approved" || payment.status === "refunded") {
+    await reconcileBookingCancellationRefunds(admin, booking.id, paymentId, accessToken);
+  }
+
   if (payment.status === "approved" && !settled) {
     try {
-      await refundPayment(accessToken, paymentId);
+      const refund = await refundPayment(
+        accessToken,
+        paymentId,
+        payment.transaction_amount,
+        `pix-refund-${paymentId}`,
+      );
+      if (refund.status !== "approved") {
+        const { error: refundPendingError } = await admin
+          .from("bookings")
+          .update({ payment_status: "refund_pending" })
+          .eq("id", booking.id)
+          .eq("provider_payment_id", paymentId);
+        if (refundPendingError) throw new Error("Could not record the pending payment refund.");
+        return {
+          status: "refund_pending",
+          expiresAt: booking.payment_expires_at,
+          amount: booking.payment_amount,
+        };
+      }
       const { error: refundUpdateError } = await admin
         .from("bookings")
         .update({ payment_status: "refunded" })

@@ -4,6 +4,7 @@ import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
 import CustomerBottomNav from '../components/CustomerBottomNav';
 import LoadingScreen from '../components/LoadingScreen';
+import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import { getCustomerSupabase } from '../data/supabase';
 import { isValidEmail, normalizeEmail } from '../data/inputMasks';
@@ -24,6 +25,13 @@ import {
   signUpCustomer,
   updateCustomerPassword,
 } from '../data/customerAuth';
+import {
+  createCustomerCancellation,
+  getCustomerCancellationRequests,
+  previewBookingCancellation,
+  resumeBookingCancellation,
+} from '../data/cancellationStorage';
+import { getCancellationStatusLabel } from '../data/cancellationRules';
 
 const paymentLabels = {
   not_required: 'Pagamento não registrado',
@@ -88,6 +96,14 @@ function formatBookingDateTime(value) {
   return `${formattedDate}, ${formatSaoPauloTime(date)}`;
 }
 
+function formatCancellationCurrency(value) {
+  if (value === null || value === undefined) return 'Valor a analisar';
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(value);
+}
+
 function formatPixExpirationTime(expiresAt) {
   if (typeof expiresAt !== 'string' || !expiresAt) return '';
   const expirationDate = new Date(expiresAt);
@@ -119,6 +135,14 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   const [passwordChangeMessage, setPasswordChangeMessage] = useState('');
   const [isSavingCustomerPassword, setIsSavingCustomerPassword] = useState(false);
   const [bookings, setBookings] = useState([]);
+  const [cancellationRequests, setCancellationRequests] = useState([]);
+  const [selectedCancellationBookingId, setSelectedCancellationBookingId] = useState('');
+  const [cancellationDrafts, setCancellationDrafts] = useState({});
+  const [cancellationQuotes, setCancellationQuotes] = useState({});
+  const [cancellationErrors, setCancellationErrors] = useState({});
+  const [cancellationMessages, setCancellationMessages] = useState({});
+  const [loadingCancellationId, setLoadingCancellationId] = useState('');
+  const [submittingCancellationId, setSubmittingCancellationId] = useState('');
   const [pendingPixBookingId, setPendingPixBookingId] = useState('');
   const [pendingPix, setPendingPix] = useState(null);
   const [pendingPixLoadingId, setPendingPixLoadingId] = useState('');
@@ -143,6 +167,10 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   const [error, setError] = useState('');
   const [showFirstAccess, setShowFirstAccess] = useState(firstAccessRequested);
   const hasPendingPayments = bookings.some((booking) => booking.payment_status === 'pending');
+  const hasPendingCancellations = cancellationRequests.some((request) => (
+    ['refund_pending', 'manual_refund_pending', 'review_required', 'refund_failed']
+      .includes(request.status)
+  ));
   const hasOpenPendingPix = Boolean(
     pendingPixBookingId && pendingPix && pendingPixLoadingId === '',
   );
@@ -155,8 +183,12 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   }, [user, bookings.length]);
 
   const loadBookings = async () => {
-    const customerBookings = await getVerifiedCustomerBookings(clientSlug);
+    const [customerBookings, customerCancellationRequests] = await Promise.all([
+      getVerifiedCustomerBookings(clientSlug),
+      getCustomerCancellationRequests(),
+    ]);
     setBookings(customerBookings);
+    setCancellationRequests(customerCancellationRequests);
   };
 
   useEffect(() => {
@@ -300,7 +332,12 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
   ]);
 
   useEffect(() => {
-    if (loading || !user || isPasswordRecovery || !hasPendingPayments) {
+    if (
+      loading
+      || !user
+      || isPasswordRecovery
+      || (!hasPendingPayments && !hasPendingCancellations)
+    ) {
       setBookingRefreshCountdown(BOOKING_STATUS_REFRESH_SECONDS);
       setIsRefreshingBookings(false);
       return undefined;
@@ -320,10 +357,14 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
 
       refreshInProgress = true;
       setIsRefreshingBookings(true);
-      getVerifiedCustomerBookings(clientSlug)
-        .then(async (customerBookings) => {
+      Promise.all([
+        getVerifiedCustomerBookings(clientSlug),
+        getCustomerCancellationRequests(),
+      ])
+        .then(async ([customerBookings, customerRequests]) => {
           if (!active) return;
           setBookings(customerBookings);
+          setCancellationRequests(customerRequests);
           setBookingRefreshError('');
 
           const currentBooking = customerBookings.find(
@@ -355,6 +396,17 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
             setPendingPixError('');
             setCopiedPendingPix(false);
           }
+
+          const pendingAutomaticRefunds = customerRequests.filter(
+            (request) => request.status === 'refund_pending' && request.payment_mode === 'automatic',
+          );
+          if (pendingAutomaticRefunds.length > 0) {
+            await Promise.all(pendingAutomaticRefunds.map(
+              (request) => resumeBookingCancellation(request.id),
+            ));
+            if (!active) return;
+            setCancellationRequests(await getCustomerCancellationRequests());
+          }
         })
         .catch((refreshError) => {
           if (active) setBookingRefreshError(refreshError.message);
@@ -374,6 +426,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
     };
   }, [
     hasOpenPendingPix,
+    hasPendingCancellations,
     hasPendingPayments,
     isPasswordRecovery,
     loading,
@@ -558,6 +611,70 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
     }
   };
 
+  const handleCancellationPreview = async (booking) => {
+    const passengerCount = Number(cancellationDrafts[booking.id] ?? 1);
+    setLoadingCancellationId(booking.id);
+    setCancellationErrors((current) => ({ ...current, [booking.id]: '' }));
+    setCancellationMessages((current) => ({ ...current, [booking.id]: '' }));
+    try {
+      const quote = await previewBookingCancellation(booking.id, passengerCount);
+      setCancellationQuotes((current) => ({ ...current, [booking.id]: quote }));
+      if (!quote.canCancel) {
+        setCancellationErrors((current) => ({
+          ...current,
+          [booking.id]: quote.reason || 'Não foi possível cancelar estas passagens.',
+        }));
+      }
+    } catch (previewError) {
+      setCancellationQuotes((current) => ({ ...current, [booking.id]: null }));
+      setCancellationErrors((current) => ({ ...current, [booking.id]: previewError.message }));
+    } finally {
+      setLoadingCancellationId('');
+    }
+  };
+
+  const handleCancellationRequest = async (booking) => {
+    const quote = cancellationQuotes[booking.id];
+    if (!quote?.canCancel) return;
+
+    setSubmittingCancellationId(booking.id);
+    setCancellationErrors((current) => ({ ...current, [booking.id]: '' }));
+    setCancellationMessages((current) => ({ ...current, [booking.id]: '' }));
+    try {
+      const result = await createCustomerCancellation(
+        booking.id,
+        Number(cancellationDrafts[booking.id] ?? 1),
+      );
+      await loadBookings();
+      setCancellationQuotes((current) => ({ ...current, [booking.id]: null }));
+      setCancellationMessages((current) => ({
+        ...current,
+        [booking.id]: getCancellationStatusLabel(result.status),
+      }));
+    } catch (requestError) {
+      setCancellationErrors((current) => ({ ...current, [booking.id]: requestError.message }));
+    } finally {
+      setSubmittingCancellationId('');
+    }
+  };
+
+  const handleCancellationStatusRefresh = async (request, bookingId) => {
+    setLoadingCancellationId(bookingId);
+    setCancellationErrors((current) => ({ ...current, [bookingId]: '' }));
+    try {
+      const result = await resumeBookingCancellation(request.id);
+      await loadBookings();
+      setCancellationMessages((current) => ({
+        ...current,
+        [bookingId]: getCancellationStatusLabel(result.status),
+      }));
+    } catch (refreshError) {
+      setCancellationErrors((current) => ({ ...current, [bookingId]: refreshError.message }));
+    } finally {
+      setLoadingCancellationId('');
+    }
+  };
+
   const bookingCounts = bookings.reduce((counts, booking) => {
     counts.all += 1;
     counts[booking.payment_status] = (counts[booking.payment_status] ?? 0) + 1;
@@ -648,9 +765,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                         />
                       </label>
                       {passwordChangeError && (
-                        <p className="management-error" role="alert">
-                          {passwordChangeError}
-                        </p>
+                        <ManagementError message={passwordChangeError} />
                       )}
                       <button
                         className="button button--primary customer-account-menu__save-password"
@@ -701,7 +816,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                   required
                 />
               </label>
-              {error && <p className="management-error" role="alert">{error}</p>}
+              {error && <ManagementError message={error} />}
               <button className="button button--primary" disabled={submitting}>
                 Atualizar senha
               </button>
@@ -711,7 +826,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
               <p className="customer-account-label">
                 Conta: <strong>{normalizeEmail(user.email)}</strong>
               </p>
-              {error && <p className="management-error" role="alert">{error}</p>}
+              {error && <ManagementError message={error} />}
               {bookings.length === 0 ? (
                 <p className="management-empty">
                   Não encontramos passagens para este e-mail. As reservas aparecerão aqui quando o e-mail confirmado da conta for igual ao informado na compra.
@@ -777,9 +892,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                         />
                       </div>
                       {bookingRefreshError && (
-                        <p className="customer-booking-refresh__error" role="alert">
-                          Não foi possível atualizar o status: {bookingRefreshError}
-                        </p>
+                        <ManagementError message={`Não foi possível atualizar o status: ${bookingRefreshError}`} />
                       )}
                     </div>
                   )}
@@ -801,6 +914,29 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                         const bookingReferenceLabel = hasBookingNumber
                           ? 'Id da passagem'
                           : 'ID da passagem';
+                        const bookingCancellations = cancellationRequests.filter(
+                          (request) => request.booking_id === booking.id,
+                        );
+                        const completedCancellationCount = bookingCancellations
+                          .filter((request) => ['cancelled_no_refund', 'refunded_partial', 'refunded_full']
+                            .includes(request.status))
+                          .reduce((total, request) => total + request.passenger_count, 0);
+                        const activePassengerCount = Math.max(
+                          Number(booking.passengers) - completedCancellationCount,
+                          0,
+                        );
+                        const hasOpenCancellation = bookingCancellations.some(
+                          (request) => ['refund_pending', 'manual_refund_pending', 'review_required', 'refund_failed']
+                            .includes(request.status),
+                        );
+                        const selectedCancellationCount = Number(
+                          cancellationDrafts[booking.id] ?? 1,
+                        );
+                        const cancellationQuote = cancellationQuotes[booking.id];
+                        const canRequestCancellation = !isTravelPast
+                          && activePassengerCount > 0
+                          && !hasOpenCancellation
+                          && ['paid', 'not_required'].includes(booking.payment_status);
 
                         return (
                           <article
@@ -829,9 +965,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                               </button>
                             </div>
                             {bookingIdCopyError === bookingReference && (
-                              <p className="customer-booking-reference__error" role="alert">
-                                Não foi possível copiar. Selecione e copie o código manualmente.
-                              </p>
+                              <ManagementError message="Não foi possível copiar. Selecione e copie o código manualmente." />
                             )}
                             <div className="customer-booking-created">
                               <span>Pedido feito em</span>
@@ -928,7 +1062,154 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                                   </section>
                                 )}
                                 {pendingPixBookingId === booking.id && pendingPixLoadingId === '' && pendingPixError && (
-                                  <p className="management-error" role="alert">{pendingPixError}</p>
+                                  <ManagementError message={pendingPixError} />
+                                )}
+                              </>
+                            )}
+                            {bookingCancellations.length > 0 && (
+                              <section className="customer-cancellation-history" aria-label="Histórico de cancelamentos">
+                                <strong>Cancelamentos</strong>
+                                {bookingCancellations.map((request) => (
+                                  <div className="customer-cancellation-history__item" key={request.id}>
+                                    <span>
+                                      {request.passenger_count} passagem(ns) · {getCancellationStatusLabel(request.status)}
+                                    </span>
+                                    <span>
+                                      Reembolso: {formatCancellationCurrency(
+                                        request.actual_refund_amount ?? request.refund_amount,
+                                      )}
+                                    </span>
+                                    {request.failure_reason && (
+                                      <ManagementError message={request.failure_reason} />
+                                    )}
+                                    {request.status === 'refund_pending' && request.payment_mode === 'automatic' && (
+                                      <button
+                                        className="button button--secondary"
+                                        type="button"
+                                        disabled={loadingCancellationId === booking.id}
+                                        onClick={() => handleCancellationStatusRefresh(request, booking.id)}
+                                      >
+                                        {loadingCancellationId === booking.id
+                                          ? 'Atualizando...'
+                                          : 'Atualizar status do reembolso'}
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </section>
+                            )}
+                            {canRequestCancellation && (
+                              <>
+                                <button
+                                  className="button button--secondary customer-cancellation__toggle"
+                                  type="button"
+                                  aria-expanded={selectedCancellationBookingId === booking.id}
+                                  aria-controls={`cancellation-${booking.id}`}
+                                  onClick={() => {
+                                    setSelectedCancellationBookingId((current) => (
+                                      current === booking.id ? '' : booking.id
+                                    ));
+                                    setCancellationDrafts((current) => ({
+                                      ...current,
+                                      [booking.id]: current[booking.id] ?? '1',
+                                    }));
+                                    setCancellationQuotes((current) => ({
+                                      ...current,
+                                      [booking.id]: null,
+                                    }));
+                                    setCancellationErrors((current) => ({
+                                      ...current,
+                                      [booking.id]: '',
+                                    }));
+                                  }}
+                                >
+                                  {selectedCancellationBookingId === booking.id
+                                    ? 'Fechar cancelamento'
+                                    : 'Cancelar passagem(ns)'}
+                                </button>
+                                {selectedCancellationBookingId === booking.id && (
+                                  <section
+                                    className="customer-cancellation"
+                                    id={`cancellation-${booking.id}`}
+                                    aria-label="Solicitar cancelamento de passagens"
+                                  >
+                                    <p>
+                                      Você pode cancelar até o horário do embarque. A regra de reembolso
+                                      desta reserva será calculada antes da confirmação.
+                                    </p>
+                                    <label>
+                                      Quantidade de passagens
+                                      <select
+                                        value={selectedCancellationCount}
+                                        disabled={loadingCancellationId === booking.id || submittingCancellationId === booking.id}
+                                        onChange={(event) => {
+                                          setCancellationDrafts((current) => ({
+                                            ...current,
+                                            [booking.id]: event.target.value,
+                                          }));
+                                          setCancellationQuotes((current) => ({
+                                            ...current,
+                                            [booking.id]: null,
+                                          }));
+                                          setCancellationErrors((current) => ({
+                                            ...current,
+                                            [booking.id]: '',
+                                          }));
+                                        }}
+                                      >
+                                        {Array.from({ length: activePassengerCount }, (_, index) => index + 1)
+                                          .map((count) => (
+                                            <option value={count} key={count}>
+                                              {count} {count === 1 ? 'passagem' : 'passagens'}
+                                            </option>
+                                          ))}
+                                      </select>
+                                    </label>
+                                    <button
+                                      className="button button--secondary"
+                                      type="button"
+                                      disabled={loadingCancellationId === booking.id || submittingCancellationId === booking.id}
+                                      onClick={() => handleCancellationPreview(booking)}
+                                    >
+                                      {loadingCancellationId === booking.id
+                                        ? 'Calculando...'
+                                        : 'Ver prévia do reembolso'}
+                                    </button>
+                                    {cancellationQuote && (
+                                      <div className="customer-cancellation__quote" role="status">
+                                        <span>Passagens: {cancellationQuote.seatNumbers?.join(', ') || 'a confirmar'}</span>
+                                        <span>
+                                          Reembolso previsto: {formatCancellationCurrency(cancellationQuote.refundAmount)}
+                                        </span>
+                                        {cancellationQuote.requiresManualReview && (
+                                          <span>O valor será analisado pelo gerente antes da confirmação.</span>
+                                        )}
+                                        {!cancellationQuote.canCancel && cancellationQuote.reason && (
+                                          <span>{cancellationQuote.reason}</span>
+                                        )}
+                                      </div>
+                                    )}
+                                    {cancellationErrors[booking.id] && (
+                                      <ManagementError message={cancellationErrors[booking.id]} />
+                                    )}
+                                    {cancellationMessages[booking.id] && (
+                                      <p className="management-success" role="status">
+                                        {cancellationMessages[booking.id]}
+                                      </p>
+                                    )}
+                                    {cancellationQuote?.canCancel && (
+                                      <button
+                                        className="button button--primary"
+                                        type="button"
+                                        disabled={submittingCancellationId === booking.id}
+                                        onClick={() => handleCancellationRequest(booking)}
+                                      >
+                                        {submittingCancellationId === booking.id
+                                          ? 'Enviando solicitação...'
+                                          : 'Confirmar cancelamento'}
+                                      </button>
+                                    )}
+                                  </section>
                                 )}
                               </>
                             )}
@@ -993,7 +1274,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                 </form>
               )}
 
-              {error && <p className="management-error" role="alert">{error}</p>}
+              {error && <ManagementError message={error} />}
               {message && <p className="management-success" role="status">{message}</p>}
               {!isResetRequest && (
                 <>
@@ -1066,7 +1347,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
             Crie sua senha
           </SectionHeading>
         </div>
-        {error && <p className="management-error" role="alert">{error}</p>}
+        {error && <ManagementError message={error} />}
         {message ? (
           <p className="management-success" role="status">{message}</p>
         ) : (

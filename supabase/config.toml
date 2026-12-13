@@ -19,6 +19,9 @@ verify_jwt = false
 [functions.resume-pix-payment]
 verify_jwt = false
 
+[functions.request-booking-cancellation]
+verify_jwt = false
+
 [auth]
 additional_redirect_urls = [
   "http://localhost:5173/**",

@@ -62,7 +62,12 @@ Deno.serve(async (request) => {
       }
       if (booking.provider_payment_id && booking.provider_payment_id !== paymentId) {
         if (payment.status === "approved") {
-          await refundPayment(accessToken, paymentId);
+          await refundPayment(
+            accessToken,
+            paymentId,
+            payment.transaction_amount,
+            `orphan-payment-refund-${paymentId}`,
+          );
         }
         return jsonResponse({ received: true });
       }

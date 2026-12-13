@@ -34,12 +34,11 @@ function ManagementError({ message }) {
   return (
     <>
       <div className="management-error-notice" role="alert">
-        <span className="management-error">{message}</span>
         <button
           className="management-error__details"
           type="button"
-          aria-label="Abrir detalhes do erro"
-          title="Detalhes do erro"
+          aria-label={`Abrir detalhes do erro: ${message}`}
+          title="Ver detalhes do erro"
           onClick={openDialog}
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">

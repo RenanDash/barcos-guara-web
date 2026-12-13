@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
+import CancellationManagement from '../components/CancellationManagement';
 import ManagementError from '../components/ManagementError';
 import LoadingScreen from '../components/LoadingScreen';
 import PromotionManagement from '../components/PromotionManagement';
@@ -1703,6 +1704,21 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <span className="management-shortcut__title">Promoções</span>
             <span>Gerenciar cupons</span>
           </button>
+          <button
+            className="management-shortcut"
+            type="button"
+            onClick={() => openSettingsDialog('cancellation')}
+          >
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M5 5h14v14H5z" />
+                <path d="M8 9h8M8 12h5m-5 3h7" />
+                <path d="m15 15 2 2 4-5" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Cancelamentos</span>
+            <span>Política e devoluções</span>
+          </button>
           <Link className="management-shortcut" to={`/${client.slug}`}>
             <span className="management-shortcut__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
@@ -1781,7 +1797,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       >
         {dialog && (
           <>
-            <div className={`management-dialog__header${['category', 'list', 'promotions'].includes(dialog.mode) ? ' management-dialog__header--category' : ''}`}>
+            <div className={`management-dialog__header${['category', 'list', 'promotions', 'cancellation'].includes(dialog.mode) ? ' management-dialog__header--category' : ''}`}>
               <div className="section-head">
                 <SectionHeading
                   label="Descrição deste diálogo"
@@ -1810,6 +1826,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                   ? 'Configure o número de WhatsApp exibido para os clientes.'
                                       : dialog.mode === 'promotions'
                                         ? 'Crie e controle cupons para as reservas desta empresa.'
+                                        : dialog.mode === 'cancellation'
+                                          ? 'Configure a regra de reembolso e trate devoluções que precisam de ação.'
                             : dialog.mode === 'bookings'
                           ? 'Navegue pelas datas, lugares das viagens e pagamentos, ou pesquise pelo nome do comprador.'
                             : dialog.mode === 'manual-seat'
@@ -1835,6 +1853,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                   {dialog.mode === 'primary-color' && 'Cor principal'}
                   {dialog.mode === 'whatsapp' && 'WhatsApp'}
                   {dialog.mode === 'promotions' && 'Promoções'}
+                  {dialog.mode === 'cancellation' && 'Cancelamentos'}
                   {dialog.mode === 'bookings' && 'Histórico de viagens'}
                   {dialog.mode === 'manual-seat'
                     && `Confirmar pagamento do lugar ${String(dialog.seatNumber).padStart(2, '0')}`}
@@ -1857,6 +1876,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
 
             {dialog.mode === 'promotions' ? (
               <PromotionManagement clientSlug={client.slug} />
+            ) : dialog.mode === 'cancellation' ? (
+              <CancellationManagement clientSlug={client.slug} />
             ) : dialog.mode === 'registration' ? (
               <ManagementRegistrationOptions
                 onOpenBoats={() => setDialog({ mode: 'boats' })}
@@ -2430,9 +2451,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           </p>
                         )}
                         {selectedTripSeatLayout.exceedsCapacity && (
-                          <p className="management-seat-board__warning" role="alert">
-                            Há lugares atribuídos além da capacidade cadastrada. Revise as reservas e a capacidade da embarcação.
-                          </p>
+                          <ManagementError message="Há lugares atribuídos além da capacidade cadastrada. Revise as reservas e a capacidade da embarcação." />
                         )}
                         {selectedTripSeatLayout.rows.length === 0 ? (
                           <p className="management-empty">

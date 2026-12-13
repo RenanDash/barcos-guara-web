@@ -121,6 +121,17 @@ Deno.serve(async (request) => {
       }, 409);
     }
 
+    if (hold.status === "cancellation_policy_changed") {
+      return jsonResponse({
+        code: "CANCELLATION_POLICY_CHANGED",
+        status: hold.status,
+        cancellationPolicyVersion: hold.cancellationPolicyVersion,
+        refundPercentage: hold.refundPercentage,
+        minimumDays: hold.minimumDays,
+        minimumHours: hold.minimumHours,
+      }, 409);
+    }
+
     if (hold.status !== "pending") {
       return jsonResponse({
         bookingId: hold.id,

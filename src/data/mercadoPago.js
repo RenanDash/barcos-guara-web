@@ -58,7 +58,10 @@ export async function createMercadoPagoPayment(clientSlug, booking, checkoutRequ
     });
     if (error) {
       const payload = await getFunctionErrorPayload(error);
-      if (payload?.code === 'PROMOTION_QUOTE_CHANGED') return payload;
+      if (
+        payload?.code === 'PROMOTION_QUOTE_CHANGED'
+        || payload?.code === 'CANCELLATION_POLICY_CHANGED'
+      ) return payload;
       throw new Error(await getFunctionErrorMessage(error, 'create-pix-payment'));
     }
     return data;

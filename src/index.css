@@ -2978,6 +2978,169 @@ textarea {
   cursor: pointer;
 }
 
+.cancellation-management {
+  display: grid;
+  gap: 20px;
+}
+
+.cancellation-management__section {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.cancellation-management__section .section-head__title-row h3,
+.cancellation-management__queue-header h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.cancellation-management__section .section-head__title-row {
+  margin-bottom: 0;
+}
+
+.cancellation-management__form > .section-head__title-row h3 {
+  font-size: 0.94rem;
+}
+
+.cancellation-management__section > p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.cancellation-management__form,
+.cancellation-management__requests {
+  display: grid;
+  gap: 14px;
+}
+
+.cancellation-management__time-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.cancellation-management__queue-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cancellation-management__queue-header .section-head__title-row {
+  margin-bottom: 0;
+}
+
+.cancellation-management__request {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.cancellation-management__request > span,
+.cancellation-management__request small {
+  color: var(--muted);
+}
+
+.cancellation-policy-acceptance {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.cancellation-policy-acceptance h3,
+.cancellation-policy-acceptance p {
+  margin: 0;
+}
+
+.cancellation-policy-acceptance h3 {
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.cancellation-policy-acceptance > p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.cancellation-policy-acceptance label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.cancellation-policy-acceptance input {
+  flex: 0 0 18px;
+  width: 18px;
+  min-height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+}
+
+.customer-cancellation-history,
+.customer-cancellation-history__item,
+.customer-cancellation {
+  display: grid;
+  gap: 10px;
+}
+
+.customer-cancellation-history,
+.customer-cancellation {
+  width: 100%;
+  margin-top: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.customer-cancellation-history__item {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.customer-cancellation-history__item > span,
+.customer-cancellation > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.customer-cancellation label {
+  display: grid;
+  gap: 7px;
+}
+
+.customer-cancellation__quote {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card);
+  font-size: 0.9rem;
+}
+
+.customer-cancellation__toggle {
+  align-self: flex-start;
+}
+
 @media (max-width: 560px) {
   .promotion-management__list-header {
     align-items: stretch;
@@ -2996,6 +3159,15 @@ textarea {
   .promotion-management__form-row,
   .promotion-coupon {
     grid-template-columns: 1fr;
+  }
+
+  .cancellation-management__section {
+    padding: 14px;
+  }
+
+  .cancellation-management__queue-header {
+    align-items: stretch;
+    flex-direction: column;
   }
 }
 
@@ -4217,14 +4389,9 @@ button.boat-seat:hover {
 }
 
 .management-error-notice {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-}
-
-.management-error-notice .management-error {
-  flex: 1;
-  min-width: 0;
+  vertical-align: middle;
 }
 
 .management-error__details {

@@ -21,6 +21,8 @@ import {
 } from '../data/inputMasks';
 import { createCheckoutRequestId } from '../data/checkoutRequestId';
 import { previewPromotion } from '../data/promotionStorage';
+import { getPublicCancellationPolicy } from '../data/cancellationStorage';
+import { formatCancellationPolicy } from '../data/cancellationRules';
 import {
   calculatePromotionDiscount,
   isValidPromotionCode,
@@ -34,6 +36,7 @@ import { readCustomerProfile, saveCustomerProfile } from '../data/customerProfil
 import BrandFooter from '../components/BrandFooter';
 import CustomerBottomNav from '../components/CustomerBottomNav';
 import LoadingScreen from '../components/LoadingScreen';
+import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import {
   createMercadoPagoPayment,
@@ -168,6 +171,12 @@ function ClientPage({ client, initialClientLoading = false }) {
     error: '',
     message: '',
   });
+  const [cancellationPolicyState, setCancellationPolicyState] = useState({
+    policy: null,
+    error: '',
+    loading: true,
+  });
+  const [acceptedCancellationPolicyVersion, setAcceptedCancellationPolicyVersion] = useState(null);
   const [customerIdentity, setCustomerIdentity] = useState({
     email: '',
     checking: true,
@@ -303,6 +312,23 @@ function ClientPage({ client, initialClientLoading = false }) {
   }, [client.slug, minDate]);
 
   useEffect(() => {
+    let active = true;
+    getPublicCancellationPolicy(client.slug)
+      .then((policy) => {
+        if (active) setCancellationPolicyState({ policy, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (active) {
+          setCancellationPolicyState({ policy: null, error: error.message, loading: false });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug]);
+
+  useEffect(() => {
     if (!scheduleState.config) return;
 
     const pendingBooking = readPendingGoogleBooking(client.slug);
@@ -319,6 +345,7 @@ function ClientPage({ client, initialClientLoading = false }) {
     setSelectedRouteKey(pendingBooking.routeKey);
     setSelectedDate(pendingBooking.selectedDate);
     setSelectedTrip(trip ?? null);
+    setAcceptedCancellationPolicyVersion(null);
     setPromotionCode('');
     setAppliedPromotion(null);
     setPromotionState({ validating: false, error: '', message: '' });
@@ -496,6 +523,7 @@ function ClientPage({ client, initialClientLoading = false }) {
   const handleBookingStart = (routeKey) => {
     setSelectedRouteKey(routeKey);
     setSelectedDate('');
+    setAcceptedCancellationPolicyVersion(null);
     setPromotionCode('');
     setAppliedPromotion(null);
     setPromotionState({ validating: false, error: '', message: '' });
@@ -609,6 +637,9 @@ function ClientPage({ client, initialClientLoading = false }) {
     selectedRouteKey === null || getRouteKey(trip.route) === selectedRouteKey
   ));
   const canContinueToPayment = !customerIdentity.checking
+    && !cancellationPolicyState.loading
+    && !cancellationPolicyState.error
+    && acceptedCancellationPolicyVersion === cancellationPolicyState.policy?.version
     && Boolean(formData.nome.trim())
     && Boolean(formData.telefone.trim())
     && isValidEmail(customerIdentity.email || formData.email);
@@ -676,7 +707,43 @@ function ClientPage({ client, initialClientLoading = false }) {
     }
 
     if (bookingFormStep === 'details') {
+      try {
+        const latestPolicy = await getPublicCancellationPolicy(client.slug);
+        setCancellationPolicyState({ policy: latestPolicy, error: '', loading: false });
+        if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
+          setAcceptedCancellationPolicyVersion(null);
+          setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
+          return;
+        }
+      } catch (policyError) {
+        setCancellationPolicyState({
+          policy: null,
+          error: policyError.message,
+          loading: false,
+        });
+        setBookingError(`Não foi possível confirmar a política de cancelamento: ${policyError.message}`);
+        return;
+      }
       setBookingFormStep('payment');
+      return;
+    }
+
+    try {
+      const latestPolicy = await getPublicCancellationPolicy(client.slug);
+      setCancellationPolicyState({ policy: latestPolicy, error: '', loading: false });
+      if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
+        setAcceptedCancellationPolicyVersion(null);
+        setBookingFormStep('details');
+        setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
+        return;
+      }
+    } catch (policyError) {
+      setCancellationPolicyState({
+        policy: null,
+        error: policyError.message,
+        loading: false,
+      });
+      setBookingError(`Não foi possível confirmar a política de cancelamento: ${policyError.message}`);
       return;
     }
 
@@ -703,6 +770,7 @@ function ClientPage({ client, initialClientLoading = false }) {
         email: bookingEmail,
         passageiros: Number(formData.passageiros),
         observacao: formData.observacao.trim(),
+        cancellationPolicyVersion: acceptedCancellationPolicyVersion,
         promotionCode: appliedPromotion?.code ?? null,
         ...(appliedPromotion && estimatedTotal !== null && estimatedPayableTotal !== null
           ? {
@@ -726,6 +794,24 @@ function ClientPage({ client, initialClientLoading = false }) {
           error: '',
           message: 'As condições do cupom mudaram. Confira o novo desconto e total antes de continuar.',
         });
+        checkoutRequestIdRef.current = null;
+        return;
+      }
+      if (payment.status === 'cancellation_policy_changed') {
+        setCancellationPolicyState({
+          policy: {
+            configured: payment.cancellationPolicyVersion > 0,
+            version: payment.cancellationPolicyVersion,
+            refundPercentage: payment.refundPercentage,
+            minimumDays: payment.minimumDays,
+            minimumHours: payment.minimumHours,
+          },
+          error: '',
+          loading: false,
+        });
+        setAcceptedCancellationPolicyVersion(null);
+        setBookingFormStep('details');
+        setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
         checkoutRequestIdRef.current = null;
         return;
       }
@@ -800,6 +886,7 @@ function ClientPage({ client, initialClientLoading = false }) {
     if (paymentState.payment) return;
 
     setSelectedTrip(null);
+    setAcceptedCancellationPolicyVersion(null);
     setBookingFormStep('details');
     setBookingError('');
     setFormData((current) => ({
@@ -834,9 +921,7 @@ function ClientPage({ client, initialClientLoading = false }) {
       <main className="container client-page">
         <section className="destination-grid" aria-label={`Viagens disponíveis para ${client.name}`}>
           {scheduleState.error && (
-            <p className="schedule-error" role="alert">
-              Não foi possível carregar os horários: {scheduleState.error}
-            </p>
+            <ManagementError message={`Não foi possível carregar os horários: ${scheduleState.error}`} />
           )}
           {(initialClientLoading || scheduleState.loading) && (
             <LoadingScreen message="Aguarde um momento..." inline />
@@ -850,7 +935,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           ))}
         </section>
         {paymentState.error && !paymentState.payment && (
-            <p className="management-error" role="alert">{paymentState.error}</p>
+          <ManagementError message={paymentState.error} />
         )}
       </main>
 
@@ -975,9 +1060,7 @@ function ClientPage({ client, initialClientLoading = false }) {
 
         <div className="schedule-list">
           {tripAvailability.error && (
-            <p className="schedule-error" role="alert">
-              Não foi possível consultar as passagens disponíveis: {tripAvailability.error}
-            </p>
+            <ManagementError message={`Não foi possível consultar as passagens disponíveis: ${tripAvailability.error}`} />
           )}
           {visibleTripGroups.map((group, groupIndex) => {
             const tripItems = group.trips.map((trip) => {
@@ -1067,6 +1150,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                     disabled={isDeparturePassed || isAvailabilityUnavailable}
                     onClick={() => {
                       setSelectedTrip(trip);
+                      setAcceptedCancellationPolicyVersion(null);
                       setBookingFormStep('details');
                       setFormData((prev) => ({ ...prev, passageiros: '1' }));
                       setPromotionCode('');
@@ -1247,15 +1331,15 @@ function ClientPage({ client, initialClientLoading = false }) {
                   </>
                 ) : ['failed', 'expired', 'refunded', 'refund_pending'].includes(paymentState.payment.status) ? (
                   <>
-                    <p className="management-error" role="alert">
-                      {paymentState.payment.status === 'expired'
+                    <ManagementError message={
+                      paymentState.payment.status === 'expired'
                         ? 'O prazo de pagamento expirou e a vaga foi liberada.'
                         : paymentState.payment.status === 'refunded'
                           ? 'O pagamento foi estornado. Entre em contato com o operador se tiver dúvidas.'
                           : paymentState.payment.status === 'refund_pending'
                             ? 'O pagamento precisa de análise do operador. Não faça outro pagamento.'
-                            : 'O pagamento não foi aprovado.'}
-                    </p>
+                            : 'O pagamento não foi aprovado.'
+                    } />
                     <button
                       className="button button--primary"
                       type="button"
@@ -1332,7 +1416,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                       </>
                     )}
                     {paymentState.error ? (
-                      <p className="management-error" role="alert">{paymentState.error}</p>
+                      <ManagementError message={paymentState.error} />
                     ) : (
                       <p className="booking-payment__status" role="status">
                         Aguardando confirmação do Mercado Pago...
@@ -1375,14 +1459,50 @@ function ClientPage({ client, initialClientLoading = false }) {
             )}
 
             <form className="booking-form" onSubmit={handleSubmit}>
-              {bookingError && <p className="management-error" role="alert">{bookingError}</p>}
+              {bookingError && <ManagementError message={bookingError} />}
               {isSelectedTripDeparturePassed && (
-                <p className="management-error" role="alert">
-                  O horário de saída já passou. Esta viagem não está mais disponível para compra.
-                </p>
+                <ManagementError message="O horário de saída já passou. Esta viagem não está mais disponível para compra." />
               )}
               {customerProfileStorageError && (
-                <p className="management-error" role="status">{customerProfileStorageError}</p>
+                <ManagementError message={customerProfileStorageError} />
+              )}
+              {bookingFormStep === 'details' && (
+                <section className="cancellation-policy-acceptance">
+                  {cancellationPolicyState.policy ? (
+                    <SectionHeading
+                      as="h3"
+                      label="Política de cancelamento"
+                      info={formatCancellationPolicy(cancellationPolicyState.policy)}
+                    >
+                      Política de cancelamento
+                    </SectionHeading>
+                  ) : (
+                    <h3>Política de cancelamento</h3>
+                  )}
+                  {cancellationPolicyState.loading ? (
+                    <p role="status">Carregando política de cancelamento...</p>
+                  ) : cancellationPolicyState.error ? (
+                    <ManagementError message={`Não foi possível carregar a política: ${cancellationPolicyState.error}`} />
+                  ) : cancellationPolicyState.policy ? (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={acceptedCancellationPolicyVersion === cancellationPolicyState.policy.version}
+                          onChange={(event) => {
+                            setAcceptedCancellationPolicyVersion(
+                              event.target.checked
+                                ? cancellationPolicyState.policy.version
+                                : null,
+                            );
+                            setBookingError('');
+                          }}
+                        />
+                        Li e aceito a política de cancelamento desta reserva.
+                      </label>
+                    </>
+                  ) : null}
+                </section>
               )}
               {appliedPromotion && (
                 <div className="promotion-coupon__summary" role="status">
@@ -1450,9 +1570,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                   ) : (
                     <>
                       {customerIdentity.error && (
-                        <p className="management-error" role="alert">
-                          Não foi possível verificar sua conta. Informe seu e-mail para continuar.
-                        </p>
+                        <ManagementError message="Não foi possível verificar sua conta. Informe seu e-mail para continuar." />
                       )}
                       <div className="booking-email-choice">
                         <label>
@@ -1555,9 +1673,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                       {promotionState.validating ? 'Verificando...' : 'Aplicar'}
                     </button>
                     {promotionState.error && (
-                      <p className="promotion-coupon__feedback management-error" role="alert">
-                        {promotionState.error}
-                      </p>
+                      <ManagementError message={promotionState.error} />
                     )}
                     {promotionState.message && (
                       <p className="promotion-coupon__feedback management-success" role="status">

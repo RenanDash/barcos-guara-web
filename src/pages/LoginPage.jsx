@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
+import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
@@ -133,7 +134,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
               />
             </label>
 
-            {error && <p className="management-error" role="alert">{error}</p>}
+            {error && <ManagementError message={error} />}
 
             <button className="button button--primary" type="submit" disabled={loading}>
               {loading ? 'Conectando...' : 'Entrar'}

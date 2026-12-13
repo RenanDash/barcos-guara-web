@@ -14,6 +14,7 @@ import DashboardPage from './pages/DashboardPage';
 import HomePage from './pages/HomePage';
 import CustomerPortalPage from './pages/CustomerPortalPage';
 import LoadingScreen from './components/LoadingScreen';
+import ManagementError from './components/ManagementError';
 import { MANAGER_SESSION_KEY } from './data/managerAuth';
 import { getClients, getManagerSlug } from './data/supabaseData';
 
@@ -53,7 +54,7 @@ function ClientRoute({ clients, loadingError, loading }) {
     );
   }
   if (loading) return <ClientPage client={client} />;
-  if (loadingError) return <p className="container management-error" role="alert">{loadingError}</p>;
+  if (loadingError) return <ManagementError message={loadingError} />;
   if (!client) {
     return <Navigate to="/" replace />;
   }
@@ -151,9 +152,7 @@ function App() {
           element={clientsState.loading
             ? <LoadingScreen message="Conectando ao banco..." />
             : clientsState.error || clientsState.authError
-              ? <p className="container management-error" role="alert">
-                {clientsState.error || clientsState.authError}
-              </p>
+              ? <ManagementError message={clientsState.error || clientsState.authError} />
               : <LoginPage
                 clients={clientsState.clients}
                 managerSlug={managerSlug}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import HomeBottomNav from '../components/HomeBottomNav';
+import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import homePromoImage from '../assets/home-promo.jpg';
 import passengerBoatImage from '../assets/passenger-boat.jpg';
@@ -163,9 +164,7 @@ function HomePage({ clients, clientsError = '' }) {
               </div>
 
               {clientsError && (
-                <p className="management-error" role="alert">
-                  Não foi possível carregar os táxis náuticos: {clientsError}
-                </p>
+                <ManagementError message={`Não foi possível carregar os táxis náuticos: ${clientsError}`} />
               )}
 
               {clients.length === 0 ? (

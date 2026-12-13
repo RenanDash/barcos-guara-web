@@ -1,7 +1,7 @@
 # Plano: cancelamento de passagens e reembolso
 
 **Criado em:** 13/12/2026  
-**Status:** planejamento; nenhuma implementação iniciada.
+**Status:** implementação local concluída; migration aplicada e verificada no Supabase de desenvolvimento. Edge Functions e frontend ainda não foram publicados.
 
 ## Objetivo
 
@@ -17,13 +17,15 @@ Permitir que o cliente cancele uma ou mais passagens de uma reserva até o horá
 - Pagamentos online processados pelo Mercado Pago podem ter reembolso automático.
 - Para pagamentos realizados fora do Mercado Pago, o sistema registra uma solicitação para o gerente fazer e confirmar a devolução por fora.
 
-## O que existe hoje
+## Implementação local
 
-- O cliente consulta reservas em **Minhas passagens**, mas ainda não existe ação de cancelamento.
-- O banco registra o valor total (`payment_amount`), método, quantidade de passageiros, data e horário da viagem, além dos estados `paid`, `refund_pending` e `refunded`.
-- Não há estado específico para reembolso parcial nem histórico de solicitações de cancelamento.
-- A função `refundPayment` em `supabase/functions/_shared/payments.ts` chama a API do Mercado Pago sem informar valor no corpo, o que solicita reembolso integral. Hoje ela é usada como compensação para pagamentos aprovados que não podem ser liquidados; não implementa cancelamento iniciado pelo cliente.
-- O portal do cliente consulta reservas pelo e-mail verificado, e as políticas RLS atuais não permitem ao cliente atualizar diretamente o pagamento.
+- O gerenciamento permite configurar percentual e antecedência mínima por cliente, com versão; as mudanças valem somente para novas reservas.
+- O checkout informa a regra, exige aceite e confere a versão no servidor antes de criar a reserva.
+- **Minhas passagens** permite pré-visualizar e confirmar cancelamentos parciais até o embarque, com quantidade e assentos selecionados pelo servidor.
+- O reembolso padrão é R$ 0,00. Cancelamentos sem devolução liberam assentos imediatamente; devoluções externas e casos que precisam de revisão ficam na fila do gerente.
+- Reembolsos Mercado Pago usam valor parcial e chave de idempotência por solicitação; falhas e estados ambíguos mantêm os assentos até reconciliação.
+- O histórico de cancelamento não altera artificialmente o status original do pagamento.
+- A migration `20261213134903_cancellations.sql` foi aplicada ao Supabase de desenvolvimento e as colunas, tabelas, RPCs, permissões e políticas RLS foram verificadas. A migration preexistente `20261213050000_capture_booking_payment_confirmation.sql` não consta no histórico remoto; não é dependência do fluxo de cancelamento e não foi aplicada como parte desta mudança.
 
 Arquivos relevantes:
 
@@ -96,7 +98,7 @@ Dinheiro, transferência direta ou outros meios não têm um pagamento original 
 6. Adicionar ao gerenciamento uma fila de solicitações de pagamento externo e confirmação de devolução pelo gerente.
 7. Integrar as mudanças com a ocupação de assentos para liberar somente as passagens efetivamente canceladas.
 8. Testar no ambiente de teste do Mercado Pago e validar os casos de reembolso parcial antes de publicar.
-9. Ao final da implementação e dos testes, aplicar as migrations pendentes no Supabase de desenvolvimento, verificar que todas foram registradas e testar o fluxo com o esquema atualizado. Só então publicar as mudanças; executar migrations em produção apenas com autorização explícita.
+9. Migration aplicada no Supabase de desenvolvimento e verificada no schema, permissões e histórico. Falta validar o fluxo ponta a ponta no ambiente de teste do Mercado Pago, sem criar reembolsos reais; só então publicar as mudanças. Executar migrations em produção apenas com autorização explícita.
 
 ## Testes de aceitação
 
