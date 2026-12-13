@@ -56,6 +56,7 @@ import {
   parseCurrencyValue,
 } from '../data/inputMasks';
 import {
+  MAX_TRIP_IMAGE_INPUT_SIZE_BYTES,
   MAX_TRIP_IMAGE_SIZE_BYTES,
   TRIP_IMAGE_ACCEPT,
   removeTripImages,
@@ -1985,7 +1986,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                     />
                   </div>
                   <p className="management-registration-item__hint">
-                    JPG, PNG, GIF, WebP ou AVIF · Máximo {MAX_TRIP_IMAGE_SIZE_BYTES / (1024 * 1024)} MB.
+                    JPG, PNG, GIF, WebP ou AVIF · Original até {MAX_TRIP_IMAGE_INPUT_SIZE_BYTES / (1024 * 1024)} MB · Enviada como WebP até {MAX_TRIP_IMAGE_SIZE_BYTES / 1024} KB.
                   </p>
                   {boatState.boats.length === 0 && (
                     <p className="management-registration-item__hint">

@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "db:migrate:supabase": "node scripts/migrate-to-supabase.js",
     "build": "vite build",
-    
+    "images:compress-existing": "node scripts/compress-trip-images.js --apply",
+    "images:compress-existing:preview": "node scripts/compress-trip-images.js",
     "deploy-teste": "npm run build && firebase deploy --only hosting:staging",
     "deploy-prod": "npm run build && firebase deploy --only hosting:prod",
     "preview": "vite preview --host 0.0.0.0"
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.3",
+    "sharp": "^0.35.6",
     "vite": "^5.4.10"
   }
 }

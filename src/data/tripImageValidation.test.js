@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  MAX_TRIP_IMAGE_SIZE_BYTES,
+  MAX_TRIP_IMAGE_INPUT_SIZE_BYTES,
   validateTripImageFile,
 } from './tripImageValidation.js';
 
@@ -13,7 +13,7 @@ const validImages = [
   ['image/avif', [...Buffer.from('0000ftypavif')]],
 ];
 
-test('accepts supported image signatures up to 5 MB', async () => {
+test('accepts supported image signatures up to the 20 MB source limit', async () => {
   for (const [type, bytes] of validImages) {
     assert.equal(
       await validateTripImageFile(new Blob([new Uint8Array(bytes)], { type })),
@@ -24,7 +24,7 @@ test('accepts supported image signatures up to 5 MB', async () => {
   const pngSignature = new Uint8Array(validImages[1][1]);
   const maxSizePng = new Blob([
     pngSignature,
-    new Uint8Array(MAX_TRIP_IMAGE_SIZE_BYTES - pngSignature.length),
+    new Uint8Array(MAX_TRIP_IMAGE_INPUT_SIZE_BYTES - pngSignature.length),
   ], { type: 'image/png' });
   assert.equal(await validateTripImageFile(maxSizePng), '');
 });
@@ -40,8 +40,8 @@ test('rejects unsupported, mismatched, and oversized image files', async () => {
   );
   assert.match(
     await validateTripImageFile(new Blob([
-      new Uint8Array(MAX_TRIP_IMAGE_SIZE_BYTES + 1),
+      new Uint8Array(MAX_TRIP_IMAGE_INPUT_SIZE_BYTES + 1),
     ], { type: 'image/png' })),
-    /5 MB/,
+    /20 MB/,
   );
 });

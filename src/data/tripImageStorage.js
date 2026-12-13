@@ -1,11 +1,14 @@
 import { getSupabase, formatSupabaseError } from './supabase';
+import { compressTripImageFile } from './tripImageCompression';
 import {
-  TRIP_IMAGE_EXTENSIONS,
-  validateTripImageFile,
+  MAX_TRIP_IMAGE_SIZE_BYTES,
+  TRIP_IMAGE_CACHE_MAX_AGE_SECONDS,
 } from './tripImageValidation';
 
 export {
+  MAX_TRIP_IMAGE_INPUT_SIZE_BYTES,
   MAX_TRIP_IMAGE_SIZE_BYTES,
+  TRIP_IMAGE_CACHE_MAX_AGE_SECONDS,
   TRIP_IMAGE_ACCEPT,
   validateTripImageFile,
 } from './tripImageValidation';
@@ -21,17 +24,18 @@ export async function uploadScheduleTypeImage(clientSlug, type, file) {
     throw new Error('Tipo de viagem inválido para a imagem.');
   }
 
-  const validationError = await validateTripImageFile(file);
-  if (validationError) throw new Error(validationError);
+  const compressedFile = await compressTripImageFile(file);
+  if (compressedFile.size > MAX_TRIP_IMAGE_SIZE_BYTES) {
+    throw new Error('A imagem comprimida deve ter no máximo 500 KB.');
+  }
 
-  const extension = TRIP_IMAGE_EXTENSIONS[file.type];
-  const path = `${clientSlug}/types/${type}/${createFileId()}.${extension}`;
+  const path = `${clientSlug}/types/${type}/${createFileId()}.webp`;
   const supabase = getSupabase();
   const { error } = await supabase.storage
     .from('trip-images')
-    .upload(path, file, {
-      cacheControl: '31536000',
-      contentType: file.type,
+    .upload(path, compressedFile, {
+      cacheControl: String(TRIP_IMAGE_CACHE_MAX_AGE_SECONDS),
+      contentType: 'image/webp',
       upsert: false,
     });
   if (error) throw new Error(formatSupabaseError(error));

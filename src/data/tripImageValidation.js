@@ -1,4 +1,6 @@
-export const MAX_TRIP_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+export const MAX_TRIP_IMAGE_INPUT_SIZE_BYTES = 20 * 1024 * 1024;
+export const MAX_TRIP_IMAGE_SIZE_BYTES = 500 * 1024;
+export const TRIP_IMAGE_CACHE_MAX_AGE_SECONDS = 10 * 365 * 24 * 60 * 60;
 export const TRIP_IMAGE_ACCEPT = 'image/jpeg,image/png,image/gif,image/webp,image/avif';
 
 export const TRIP_IMAGE_EXTENSIONS = Object.freeze({
@@ -36,8 +38,8 @@ export async function validateTripImageFile(file) {
   if (!file || !Object.prototype.hasOwnProperty.call(TRIP_IMAGE_EXTENSIONS, file.type)) {
     return 'Formato não aceito. Use JPG, PNG, GIF, WebP ou AVIF.';
   }
-  if (file.size > MAX_TRIP_IMAGE_SIZE_BYTES) {
-    return 'A imagem deve ter no máximo 5 MB.';
+  if (file.size > MAX_TRIP_IMAGE_INPUT_SIZE_BYTES) {
+    return 'A imagem original deve ter no máximo 20 MB.';
   }
 
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());

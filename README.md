@@ -41,9 +41,10 @@ funções no servidor tratam pagamentos sem expor credenciais privadas.
 10. Copie `.env.example` para `.env` e preencha:
    - `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com a URL e a chave pública
      (anon/publishable) do projeto. Esses dois valores são usados pelo front-end.
-   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para a migração de
-     dados. A service role é secreta: nunca use o prefixo `VITE_`, não a publique
-     e remova-a do `.env` assim que terminar a migração.
+   - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` somente para scripts locais de
+     migração de dados e compressão de imagens. A service role é secreta: nunca
+     use o prefixo `VITE_`, não a publique e remova-a do `.env` quando terminar
+     esses scripts.
 
 ## Migrar o banco MySQL existente
 
@@ -65,8 +66,35 @@ aos respectivos clientes. O login continua usando o identificador do cliente e
 a senha; a conta de e-mail técnica é interna à aplicação.
 
 Depois de confirmar os dados e o login no Supabase, remova do `.env` as
-credenciais MySQL, as senhas antigas e a chave `SUPABASE_SERVICE_ROLE_KEY`.
-Nunca compartilhe nem versione o arquivo `.env`.
+credenciais MySQL e as senhas antigas. Mantenha a chave
+`SUPABASE_SERVICE_ROLE_KEY` apenas até terminar também a compressão das imagens
+existentes. Nunca compartilhe nem versione o arquivo `.env`.
+
+## Compressão de imagens de viagem
+
+Novas imagens originais podem ter até 20 MB. Antes do upload, são convertidas
+para WebP e redimensionadas/comprimidas até no máximo 500 KB. GIFs animados
+viram uma imagem estática; a transparência é preservada. URLs novas são únicas
+e ficam em cache por dez anos, então a imagem só muda quando o gerente envia
+outra.
+
+Para otimizar as imagens referenciadas nos cadastros existentes, configure
+`SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` no `.env` e primeiro execute a
+prévia:
+
+```sh
+npm run images:compress-existing:preview
+```
+
+Após conferir o resumo, aplique a compressão:
+
+```sh
+npm run images:compress-existing
+```
+
+O script envia e verifica as novas imagens, atualiza os cadastros e só então
+remove os arquivos antigos. Se falhar antes da verificação, as imagens
+originais são mantidas.
 
 ## Rodar localmente
 
