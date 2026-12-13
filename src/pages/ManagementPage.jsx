@@ -37,6 +37,8 @@ import {
   signOutManager,
 } from '../data/supabaseData';
 import { DEFAULT_PRIMARY_COLOR, normalizePrimaryColor } from '../data/primaryColor';
+import mercadoPagoIcon from '../assets/mercado-pago.svg';
+import whatsappIcon from '../assets/whatsapp.svg';
 import {
   formatWhatsAppNumberForInput,
   getWhatsAppContactUrl,
@@ -1648,11 +1650,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             type="button"
             onClick={() => openSettingsDialog('mercado-pago')}
           >
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="3" y="5" width="18" height="14" rx="2" />
-                <path d="M3 10h18M7 15h3" />
-              </svg>
+            <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
+              <img src={mercadoPagoIcon} alt="" />
             </span>
             <span className="management-shortcut__title">Mercado Pago</span>
             {mercadoPagoState.loading ? (
@@ -1681,11 +1680,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             type="button"
             onClick={() => openSettingsDialog('whatsapp')}
           >
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4A8 8 0 1 1 20 11.5Z" />
-                <path d="M9 8.5c.5 2.5 2 4 4.5 4.5" />
-              </svg>
+            <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
+              <img src={whatsappIcon} alt="" />
             </span>
             <span className="management-shortcut__title">WhatsApp</span>
             <ConnectionStatus connected={isWhatsAppConnected} />

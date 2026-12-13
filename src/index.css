@@ -2309,7 +2309,9 @@ textarea {
 .management-settings-grid .management-shortcut__icon {
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .management-settings-grid .management-shortcut__title {
@@ -2390,12 +2392,18 @@ textarea {
 }
 
 .management-shortcut__icon svg {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.7;
+  stroke-width: 1.8;
+}
+
+.management-shortcut__icon--brand img {
+  display: block;
+  width: 26px;
+  height: 26px;
 }
 
 .management-shortcut__title {
@@ -5934,6 +5942,10 @@ button.boat-seat:hover {
   body {
     color: var(--text);
     background: var(--bg);
+  }
+
+  .management-settings-grid .management-shortcut__icon {
+    color: #fff;
   }
 
   a,
