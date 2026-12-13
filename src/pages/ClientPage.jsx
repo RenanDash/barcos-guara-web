@@ -99,6 +99,36 @@ function isBookingSummary(summary) {
   );
 }
 
+function DestinationCard({ card, onBookingStart }) {
+  const [imageStatus, setImageStatus] = useState('loading');
+
+  return (
+    <article className="destination-card">
+      {imageStatus !== 'error' && (
+        <img
+          className={`destination-card__image${imageStatus === 'loaded' ? ' destination-card__image--revealed' : ''}`}
+          src={card.imageUrl}
+          alt=""
+          aria-hidden="true"
+          onLoad={() => setImageStatus('loaded')}
+          onError={() => setImageStatus('error')}
+        />
+      )}
+      <button
+        className="booking-cta"
+        type="button"
+        onClick={() => onBookingStart(card.routeKey)}
+      >
+        Agende sua viagem
+      </button>
+      <span className="destination-card__origin">{card.originPlace}</span>
+      <div className="destination-card__text">
+        <h1>{card.destinationPlace}</h1>
+      </div>
+    </article>
+  );
+}
+
 function ClientPage({ client, initialClientLoading = false }) {
   const location = useLocation();
   const today = new Date();
@@ -708,24 +738,12 @@ function ClientPage({ client, initialClientLoading = false }) {
             <LoadingScreen message="Aguarde um momento..." inline />
           )}
           {!initialClientLoading && destinationCards.map((card) => (
-            <article
-              className="destination-card"
-              key={card.routeKey}
-              style={{ backgroundImage: `url('${card.imageUrl}')` }}
-            >
-              <button
-                className="booking-cta"
-                type="button"
-                onClick={() => handleBookingStart(card.routeKey)}
-              >
-                Agende sua viagem
-              </button>
-              <span className="destination-card__origin">{card.originPlace}</span>
-              <div className="destination-card__text">
-                <h1>{card.destinationPlace}</h1>
-              </div>
-            </article>
-            ))}
+            <DestinationCard
+              key={`${card.routeKey}:${card.imageUrl}`}
+              card={card}
+              onBookingStart={handleBookingStart}
+            />
+          ))}
         </section>
         {paymentState.error && !paymentState.payment && (
             <p className="management-error" role="alert">{paymentState.error}</p>
