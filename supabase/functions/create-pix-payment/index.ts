@@ -1,32 +1,34 @@
 import { handleOptions, jsonResponse, requiredEnv } from "../_shared/http.ts";
+import { getCheckoutBackUrls } from "../_shared/checkout-return-url.js";
 import { getMercadoPagoAccessToken } from "../_shared/mercadopago.ts";
+import { getPaymentExpiration } from "../_shared/payment-expiration.js";
 import type { MercadoPagoPayment } from "../_shared/payments.ts";
-import { reconcilePayment } from "../_shared/payments.ts";
+import {
+  getMercadoPagoErrorDetails,
+  reconcilePayment,
+} from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function getPreferenceErrorDetails(value: unknown) {
-  if (typeof value !== "object" || value === null) return {};
-  const body = value as Record<string, unknown>;
-  const causes = Array.isArray(body.cause)
-    ? body.cause.slice(0, 5).flatMap((cause) => {
-      if (typeof cause !== "object" || cause === null) return [];
-      const details = cause as Record<string, unknown>;
-      return [{
-        code: typeof details.code === "string" || typeof details.code === "number"
-          ? details.code
-          : undefined,
-        description: typeof details.description === "string" ? details.description : undefined,
-      }];
-    })
-    : [];
-  return {
-    error: typeof body.error === "string" ? body.error : undefined,
-    message: typeof body.message === "string" ? body.message : undefined,
-    causes,
-  };
+function preferenceHasExpectedBackUrls(
+  preference: {
+    back_urls?: {
+      success?: string;
+      pending?: string;
+      failure?: string;
+    };
+  },
+  expectedBackUrls: {
+    success: string;
+    pending: string;
+    failure: string;
+  },
+) {
+  return preference.back_urls?.success === expectedBackUrls.success
+    && preference.back_urls?.pending === expectedBackUrls.pending
+    && preference.back_urls?.failure === expectedBackUrls.failure;
 }
 
 function paymentResponse(
@@ -91,9 +93,15 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Informe um e-mail válido para registrar a reserva." }, 400);
     }
     const normalizedBooking = { ...booking, email: bookingEmail };
+    const checkoutBackUrls = paymentMethod === "credit_card"
+      ? getCheckoutBackUrls(request.headers.get("origin"), clientSlug)
+      : null;
+    if (paymentMethod === "credit_card" && !checkoutBackUrls) {
+      return jsonResponse({ error: "O checkout com cartão só pode ser iniciado pelo site oficial." }, 403);
+    }
 
     const admin = createAdminClient();
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const expiresAt = getPaymentExpiration(paymentMethod);
     const checkoutToken = crypto.randomUUID();
 
     const { data: hold, error: holdError } = await admin.rpc("create_pending_booking_with_method", {
@@ -164,8 +172,16 @@ Deno.serve(async (request) => {
       throw error;
     }
 
-    if (paymentMethod === "credit_card") {
-      let preference: { id: string | number; init_point?: string };
+    if (checkoutBackUrls) {
+      let preference: {
+        id: string | number;
+        init_point?: string;
+        back_urls?: {
+          success?: string;
+          pending?: string;
+          failure?: string;
+        };
+      };
       if (hold.providerPreferenceId) {
         const preferenceResponse = await fetch(
           `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(hold.providerPreferenceId)}`,
@@ -187,8 +203,6 @@ Deno.serve(async (request) => {
           throw new Error("Company name is not configured for checkout.");
         }
 
-        const appBaseUrl = requiredEnv("APP_BASE_URL").replace(/\/+$/, "");
-        const returnUrl = `${appBaseUrl}/${encodeURIComponent(clientSlug)}?payment_return=1`;
         const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
           method: "POST",
           headers: {
@@ -210,11 +224,7 @@ Deno.serve(async (request) => {
             },
             external_reference: bookingId,
             notification_url: `${requiredEnv("SUPABASE_URL")}/functions/v1/mercadopago-webhook?client_slug=${encodeURIComponent(clientSlug)}`,
-            back_urls: {
-              success: `${returnUrl}&checkout_result=success`,
-              pending: `${returnUrl}&checkout_result=pending`,
-              failure: `${returnUrl}&checkout_result=failure`,
-            },
+            back_urls: checkoutBackUrls,
             auto_return: "approved",
             expires: true,
             expiration_date_from: new Date().toISOString(),
@@ -227,7 +237,7 @@ Deno.serve(async (request) => {
           console.error("Mercado Pago card preference request rejected.", {
             status: preferenceResponse.status,
             requestId: preferenceResponse.headers.get("x-request-id"),
-            ...getPreferenceErrorDetails(providerError),
+            ...getMercadoPagoErrorDetails(providerError),
           });
           return jsonResponse({ error: "O Mercado Pago não conseguiu iniciar o pagamento com cartão. Confira os dados e tente novamente." }, 502);
         }
@@ -262,6 +272,41 @@ Deno.serve(async (request) => {
             throw new Error("Não foi possível recuperar o checkout de cartão. Consulte o status da reserva antes de tentar novamente.");
           }
           preference = await existingPreferenceResponse.json();
+        }
+      }
+
+      if (!preferenceHasExpectedBackUrls(preference, checkoutBackUrls)) {
+        const preferenceUrl = `https://api.mercadopago.com/checkout/preferences/${encodeURIComponent(String(preference.id))}`;
+        const updateResponse = await fetch(preferenceUrl, {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            back_urls: checkoutBackUrls,
+            auto_return: "approved",
+          }),
+        });
+        if (!updateResponse.ok) {
+          const providerError = await updateResponse.json().catch(() => null);
+          console.error("Mercado Pago checkout return URL update rejected.", {
+            status: updateResponse.status,
+            requestId: updateResponse.headers.get("x-request-id"),
+            ...getMercadoPagoErrorDetails(providerError),
+          });
+          return jsonResponse({ error: "Não foi possível atualizar o endereço de retorno do checkout. Inicie novamente o pagamento." }, 502);
+        }
+
+        const verificationResponse = await fetch(preferenceUrl, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!verificationResponse.ok) {
+          return jsonResponse({ error: "Não foi possível confirmar o endereço de retorno do checkout. Inicie novamente o pagamento." }, 502);
+        }
+        preference = await verificationResponse.json();
+        if (!preferenceHasExpectedBackUrls(preference, checkoutBackUrls)) {
+          return jsonResponse({ error: "O Mercado Pago não confirmou o endereço de retorno do checkout." }, 502);
         }
       }
 
@@ -306,6 +351,12 @@ Deno.serve(async (request) => {
       });
 
       if (!mpResponse.ok) {
+        const providerError = await mpResponse.json().catch(() => null);
+        console.error("Mercado Pago Pix payment creation failed.", {
+          status: mpResponse.status,
+          requestId: mpResponse.headers.get("x-request-id"),
+          ...getMercadoPagoErrorDetails(providerError),
+        });
         await admin
           .from("bookings")
           .update({ payment_status: "failed" })

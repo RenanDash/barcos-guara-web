@@ -108,6 +108,10 @@ Deno.serve(async (request) => {
     return jsonResponse({ received: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not process Mercado Pago notification.";
+    console.error("Mercado Pago webhook processing failed.", {
+      requestId: request.headers.get("x-request-id"),
+      message: message.slice(0, 300),
+    });
     return jsonResponse({ error: message }, 500);
   }
 });

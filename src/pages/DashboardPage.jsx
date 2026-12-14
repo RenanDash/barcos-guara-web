@@ -12,20 +12,18 @@ import {
   getMonthlySalesSummary,
 } from '../data/bookingStorage';
 import {
-  getBookingsByTravelDate,
   getPaidBookingsToRealize,
+  getPaidPaymentFeeHistory,
   getPaidPaymentsByDateRange,
-  getUpcomingBookings,
 } from '../data/dashboardStorage';
 import {
-  summarizeBookingStatuses,
-  summarizePaidOperations,
   summarizePaidPayments,
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
-  summarizeUpcomingTrips,
+  summarizeMercadoPagoFees,
   sumMercadoPagoFeeCents,
 } from '../data/dashboardSummary';
+import { summarizeMonthlyProfits } from '../data/monthlySales';
 
 const currency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -40,12 +38,6 @@ const PAYMENT_TYPE_LABELS = {
   other: 'Outros',
   card_unknown: 'Cartão — tipo não identificado',
   not_reported: 'Não informado',
-};
-
-const TRIP_TYPE_LABELS = {
-  weekly: 'Horário fixo',
-  tour: 'Passeio',
-  special: 'Data especial',
 };
 
 function getSaoPauloDateKey(date = new Date()) {
@@ -159,27 +151,26 @@ function BreakdownChart({ items, maxValue, formatValue }) {
   );
 }
 
-function MonthlySalesPanel({ state }) {
-  const maxRevenue = Math.max(...state.items.map((item) => item.revenueCents), 0);
-  const hasSales = state.items.some((item) => item.passengers > 0);
+function MonthlyProfitPanel({ state }) {
+  const maxAbsProfit = Math.max(...state.items.map((item) => Math.abs(item.profitCents)), 0);
 
   return (
     <section className="report-panel">
       <div className="section-head">
         <SectionHeading
-          label="Recebimentos e passagens por mês"
-          info="Agrupados pelo momento de confirmação do pagamento. Pagamentos antigos sem essa data não são atribuídos a um mês."
+          label="Lucro operacional por mês (estimado)"
+          info="Receita de pagamentos confirmados menos despesas pontuais registradas, recorrências estimadas e tarifas do Mercado Pago nos últimos 12 meses."
         >
-          Recebimentos e passagens por mês
+          Lucro por mês
         </SectionHeading>
       </div>
-      <p className="dashboard-payment-report__period">Últimos 12 meses · data de confirmação</p>
+      <p className="dashboard-payment-report__period">
+        Últimos 12 meses · mês atual até hoje · valores em reais
+      </p>
       {state.error ? (
-        <ManagementError message={`Não foi possível carregar o histórico mensal: ${state.error}`} />
+        <ManagementError message={`Não foi possível calcular o lucro mensal: ${state.error}`} />
       ) : state.loading ? (
-        <p className="dashboard-empty" role="status">Carregando histórico financeiro...</p>
-      ) : !hasSales ? (
-        <p className="dashboard-empty">Nenhum pagamento confirmado com data nos últimos 12 meses.</p>
+        <p className="dashboard-empty" role="status">Calculando lucro mensal...</p>
       ) : (
         <div className="dashboard-monthly-list">
           {state.items.map((item) => (
@@ -187,27 +178,42 @@ function MonthlySalesPanel({ state }) {
               <div className="dashboard-monthly-row__month">
                 <span>{item.label}</span>
                 <small>
-                  {item.passengers} passagens
-                  {item.passengersWithoutAmount > 0
-                    ? ` · ${item.passengersWithoutAmount} sem valor`
-                    : ''}
+                  Receita {formatCents(item.revenueCents)}
+                  {' · '}
+                  Despesas e taxas {formatCents(item.totalExpenseCents)}
                 </small>
               </div>
               <div className="dashboard-monthly-row__track">
                 <span
+                  className={item.profitCents < 0 ? 'is-negative' : undefined}
                   style={{
-                    width: `${maxRevenue ? (item.revenueCents / maxRevenue) * 100 : 0}%`,
+                    width: `${maxAbsProfit ? (Math.abs(item.profitCents) / maxAbsProfit) * 100 : 0}%`,
                   }}
                 />
               </div>
-              <strong>
-                {item.passengers > 0 && item.passengersWithoutAmount === item.passengers
-                  ? 'Sem valor'
-                  : formatCents(item.revenueCents)}
+              <strong className={item.profitCents < 0 ? 'dashboard-monthly-row__loss' : undefined}>
+                {formatCents(item.profitCents)}
               </strong>
             </div>
           ))}
         </div>
+      )}
+      {!state.loading && !state.error && (
+        <>
+          <p className="dashboard-chart-note">
+            Verde indica lucro e vermelho, prejuízo. Pagamentos sem data de confirmação não são atribuídos a um mês; o cálculo não inclui impostos nem custos não cadastrados.
+          </p>
+          {state.items.some((item) => item.passengersWithoutAmount > 0) && (
+            <p className="dashboard-chart-note">
+              Pagamentos sem valor registrado não entram na receita mensal.
+            </p>
+          )}
+          {state.items.some((item) => item.feeUnavailableTransactions > 0) && (
+            <p className="dashboard-chart-note">
+              Alguns pagamentos não têm dados suficientes para calcular a tarifa.
+            </p>
+          )}
+        </>
       )}
     </section>
   );
@@ -273,14 +279,13 @@ function DashboardPage({ client }) {
     error: '',
     loading: true,
   });
-  const [expenseState, setExpenseState] = useState({
-    expenses: [],
+  const [feeHistoryState, setFeeHistoryState] = useState({
+    summary: null,
     error: '',
     loading: true,
   });
-  const [operationState, setOperationState] = useState({
-    bookings: [],
-    upcoming: [],
+  const [expenseState, setExpenseState] = useState({
+    expenses: [],
     error: '',
     loading: true,
   });
@@ -322,6 +327,27 @@ function DashboardPage({ client }) {
 
   useEffect(() => {
     let active = true;
+    getPaidPaymentFeeHistory(client.slug)
+      .then((bookings) => {
+        if (active) {
+          setFeeHistoryState({
+            summary: summarizeMercadoPagoFees(bookings),
+            error: '',
+            loading: false,
+          });
+        }
+      })
+      .catch((error) => {
+        if (active) setFeeHistoryState({ summary: null, error: error.message, loading: false });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug]);
+
+  useEffect(() => {
+    let active = true;
     getPaidBookingsToRealize(client.slug, today)
       .then((bookings) => {
         if (active) setPaidTripsToRealizeState({ bookings, error: '', loading: false });
@@ -353,30 +379,6 @@ function DashboardPage({ client }) {
       active = false;
     };
   }, [client.slug]);
-
-  useEffect(() => {
-    let active = true;
-    setOperationState((current) => ({ ...current, loading: true, error: '' }));
-    Promise.all([
-      getBookingsByTravelDate(client.slug, dateRange.startDate, dateRange.endDate),
-      getUpcomingBookings(client.slug, today),
-    ])
-      .then(([bookings, upcoming]) => {
-        if (active) setOperationState({ bookings, upcoming, error: '', loading: false });
-      })
-      .catch((error) => {
-        if (active) setOperationState({
-          bookings: [],
-          upcoming: [],
-          error: error.message,
-          loading: false,
-        });
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [client.slug, dateRange.startDate, dateRange.endDate, today]);
 
   useEffect(() => {
     let active = true;
@@ -419,6 +421,8 @@ function DashboardPage({ client }) {
     ),
     [expenseState.expenses, previousRange.startDate, previousRange.endDate],
   );
+  const mercadoPagoFeeSummary = summarizeMercadoPagoFees(paymentState.current);
+  const previousMercadoPagoFeeSummary = summarizeMercadoPagoFees(paymentState.previous);
   const mercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.current);
   const previousMercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.previous);
   const expenseTotal = sumExpenseCents(expenseOccurrences) + mercadoPagoFeeTotal;
@@ -440,15 +444,34 @@ function DashboardPage({ client }) {
       value: recordedExpenses + (category.value === 'taxas' ? mercadoPagoFeeTotal : 0),
     };
   }).filter((category) => category.value > 0);
-  const paidOperations = summarizePaidOperations(operationState.bookings);
-  const bookingStatuses = summarizeBookingStatuses(operationState.bookings);
-  const upcomingTrips = summarizeUpcomingTrips(operationState.upcoming);
   const maxPaymentAmount = Math.max(...datedPaymentsByType.map((item) => item.amountCents), 0);
-  const maxPaymentPassengers = Math.max(...datedPaymentsByType.map((item) => item.passengers), 0);
   const maxExpenseAmount = Math.max(...expenseByCategory.map((item) => item.value), 0);
-  const maxTripTypeAmount = Math.max(...paidOperations.tripTypes.map((item) => item.amountCents), 0);
-  const maxRouteAmount = Math.max(...paidOperations.routes.map((item) => item.amountCents), 0);
-  const maxStatusPassengers = Math.max(...bookingStatuses.map((item) => item.passengers), 0);
+  const monthlyProfitItems = useMemo(() => {
+    if (monthlyState.items.length === 0) return [];
+
+    const firstDate = `${monthlyState.items[0].month}-01`;
+    const lastMonth = monthlyState.items[monthlyState.items.length - 1].month;
+    const [lastYearNumber, lastMonthNumber] = lastMonth.split('-').map(Number);
+    const lastMonthEnd = new Date(Date.UTC(lastYearNumber, lastMonthNumber, 0))
+      .toISOString()
+      .slice(0, 10);
+    const lastDate = today < lastMonthEnd ? today : lastMonthEnd;
+    const expensesByMonth = new Map();
+    getExpenseOccurrences(expenseState.expenses, firstDate, lastDate).forEach((expense) => {
+      const month = expense.occurrenceDate.slice(0, 7);
+      expensesByMonth.set(
+        month,
+        (expensesByMonth.get(month) ?? 0) + Math.round(Number(expense.amount) * 100),
+      );
+    });
+
+    return summarizeMonthlyProfits(monthlyState.items, expensesByMonth);
+  }, [monthlyState.items, expenseState.expenses, today]);
+  const monthlyProfitState = {
+    items: monthlyProfitItems,
+    loading: monthlyState.loading || expenseState.loading,
+    error: monthlyState.error || expenseState.error,
+  };
   const netResult = paymentSummary.amountCents - expenseTotal;
   const customRange = preset === 'custom';
 
@@ -561,20 +584,20 @@ function DashboardPage({ client }) {
           </p>
         </section>
 
-        {(paymentState.error || expenseState.error || paidTripsToRealizeState.error
-          || operationState.error || monthlyState.error) && (
+        {(paymentState.error || expenseState.error || feeHistoryState.error || paidTripsToRealizeState.error
+          || monthlyState.error) && (
           <div className="dashboard-errors">
             {paymentState.error && (
               <ManagementError message={`Não foi possível carregar os pagamentos: ${paymentState.error}`} />
+            )}
+            {feeHistoryState.error && (
+              <ManagementError message={`Não foi possível carregar o acumulado das taxas do Mercado Pago: ${feeHistoryState.error}`} />
             )}
             {expenseState.error && (
               <ManagementError message={`Não foi possível carregar as despesas: ${expenseState.error}`} />
             )}
             {paidTripsToRealizeState.error && (
               <ManagementError message={`Não foi possível carregar as viagens pagas a realizar: ${paidTripsToRealizeState.error}`} />
-            )}
-            {operationState.error && (
-              <ManagementError message={`Não foi possível carregar os dados das viagens: ${operationState.error}`} />
             )}
             {monthlyState.error && (
               <ManagementError message={`Não foi possível carregar o histórico mensal: ${monthlyState.error}`} />
@@ -607,7 +630,13 @@ function DashboardPage({ client }) {
             </small>
             {!expenseState.loading && !expenseState.error
               && !paymentState.loading && !paymentState.error && (
-              <small>{formatCents(mercadoPagoFeeTotal)} em taxas do Mercado Pago</small>
+              <small>
+                {formatCents(mercadoPagoFeeTotal)} em taxas do MP
+                {' · '}
+                {formatCents(mercadoPagoFeeSummary.reportedCents)} informadas
+                {' · '}
+                {formatCents(mercadoPagoFeeSummary.estimatedCents)} estimadas
+              </small>
             )}
             {!expenseState.loading && !expenseState.error
               && !paymentState.loading && !paymentState.error && (
@@ -653,6 +682,37 @@ function DashboardPage({ client }) {
                     {paidTripsToRealize.passengersWithoutAmount} passagens sem valor registrado
                   </small>
                 )}
+          </article>
+          <article className="report-metric report-metric--fees">
+            <span>Taxas acumuladas do Mercado Pago</span>
+            <strong>
+              {feeHistoryState.loading
+                ? 'Carregando'
+                : feeHistoryState.error
+                  ? 'Indisponível'
+                  : formatCents(
+                    feeHistoryState.summary.reportedCents
+                      + feeHistoryState.summary.estimatedCents,
+                  )}
+            </strong>
+            {!feeHistoryState.loading && !feeHistoryState.error && (
+              <>
+                <small>
+                  {formatCents(feeHistoryState.summary.reportedCents)} informadas
+                  {' · '}
+                  {formatCents(feeHistoryState.summary.estimatedCents)} estimadas
+                </small>
+                <small>Pix 0,99% · crédito à vista 4,98%</small>
+                <small>
+                  Sem tarifa real registrada, o cartão é estimado à vista; parcelas podem alterar o valor.
+                </small>
+                {feeHistoryState.summary.unavailableTransactions > 0 && (
+                  <small>
+                    {feeHistoryState.summary.unavailableTransactions} pagamentos sem valor suficiente para estimar.
+                  </small>
+                )}
+              </>
+            )}
           </article>
         </section>
 
@@ -715,7 +775,7 @@ function DashboardPage({ client }) {
             <div className="section-head">
               <SectionHeading
                 label="Despesas por categoria"
-                info="Despesas cadastradas no período e tarifas do Mercado Pago informadas para pagamentos aprovados; ocorrências recorrentes são estimativas mensais."
+                info="Despesas cadastradas no período e tarifas do Mercado Pago informadas ou estimadas para pagamentos aprovados; ocorrências recorrentes são estimativas mensais."
               >
                 Despesas por categoria
               </SectionHeading>
@@ -734,140 +794,13 @@ function DashboardPage({ client }) {
               />
             )}
             <p className="dashboard-chart-note">
-              A categoria Taxas inclui as tarifas do Mercado Pago informadas para pagamentos aprovados. Despesas recorrentes são projeções a partir dos lançamentos cadastrados.
+              A categoria Taxas inclui tarifas reais informadas pelo Mercado Pago e estimativas de Pix (0,99%) ou crédito à vista (4,98%) quando a tarifa real não foi registrada. Parcelamentos podem alterar a tarifa do cartão.
             </p>
           </section>
 
-          <MonthlySalesPanel state={monthlyState} />
-
-          <section className="report-panel">
-            <div className="section-head">
-              <SectionHeading
-                label="Receita por tipo de viagem"
-                info="Pagamentos confirmados agrupados pela data da viagem, não pela data do recebimento."
-              >
-                Receita por tipo de viagem
-              </SectionHeading>
-            </div>
-            {operationState.loading ? (
-              <p className="dashboard-empty" role="status">Carregando viagens...</p>
-            ) : operationState.error ? (
-              <p className="dashboard-empty">Dados indisponíveis.</p>
-            ) : paidOperations.tripTypes.length === 0 ? (
-              <p className="dashboard-empty">Nenhuma passagem paga para viagens neste período.</p>
-            ) : (
-              <BreakdownChart
-                items={paidOperations.tripTypes.map((item) => ({
-                  label: `${TRIP_TYPE_LABELS[item.kind] ?? item.kind} · ${item.passengers} passagens`,
-                  value: item.amountCents,
-                  displayValue: item.passengers > 0
-                    && item.passengersWithoutAmount === item.passengers
-                    ? 'Sem valor'
-                    : formatCents(item.amountCents),
-                }))}
-                maxValue={maxTripTypeAmount}
-                formatValue={formatCents}
-              />
-            )}
-          </section>
-
-          <section className="report-panel">
-            <div className="section-head">
-              <SectionHeading
-                label="Rotas com maior receita"
-                info="Reservas pagas agrupadas pela rota e data da viagem."
-              >
-                Rotas com maior receita
-              </SectionHeading>
-            </div>
-            {operationState.loading ? (
-              <p className="dashboard-empty" role="status">Carregando rotas...</p>
-            ) : operationState.error ? (
-              <p className="dashboard-empty">Dados indisponíveis.</p>
-            ) : paidOperations.routes.length === 0 ? (
-              <p className="dashboard-empty">Nenhuma rota com pagamentos neste período.</p>
-            ) : (
-              <BreakdownChart
-                items={paidOperations.routes.map((item) => ({
-                  label: `${item.route} · ${item.passengers} passagens`,
-                  value: item.amountCents,
-                  displayValue: item.passengers > 0
-                    && item.passengersWithoutAmount === item.passengers
-                    ? 'Sem valor'
-                    : formatCents(item.amountCents),
-                }))}
-                maxValue={maxRouteAmount}
-                formatValue={formatCents}
-              />
-            )}
-          </section>
-
-          <section className="report-panel">
-            <div className="section-head">
-              <SectionHeading
-                label="Situação dos pagamentos"
-                info="Passagens agrupadas pelo estado financeiro das reservas com data de viagem no período."
-              >
-                Situação dos pagamentos
-              </SectionHeading>
-            </div>
-            {operationState.loading ? (
-              <p className="dashboard-empty" role="status">Carregando situação das reservas...</p>
-            ) : operationState.error ? (
-              <p className="dashboard-empty">Dados indisponíveis.</p>
-            ) : bookingStatuses.length === 0 ? (
-              <p className="dashboard-empty">Nenhuma reserva no período.</p>
-            ) : (
-              <BreakdownChart
-                items={bookingStatuses.map((item) => ({
-                  label: item.label,
-                  value: item.passengers,
-                }))}
-                maxValue={maxStatusPassengers}
-                formatValue={(value) => `${value} passagens`}
-              />
-            )}
-          </section>
+          <MonthlyProfitPanel state={monthlyProfitState} />
         </div>
 
-        <section className="report-panel dashboard-upcoming">
-          <div className="section-head">
-            <SectionHeading
-              label="Próximas viagens"
-              info="Saídas dos próximos 14 dias com vagas ocupadas, capacidade disponível e pagamentos pendentes."
-            >
-              Próximas viagens
-            </SectionHeading>
-          </div>
-          {operationState.loading ? (
-            <p className="dashboard-empty" role="status">Carregando próximas viagens...</p>
-          ) : operationState.error ? (
-            <p className="dashboard-empty">Dados indisponíveis.</p>
-          ) : upcomingTrips.length === 0 ? (
-            <p className="dashboard-empty">Não há reservas para as próximas duas semanas.</p>
-          ) : (
-            <div className="dashboard-upcoming-list">
-              {upcomingTrips.map((trip) => (
-                <article className="dashboard-upcoming-trip" key={trip.key}>
-                  <div>
-                    <strong>{formatDate(trip.date)} · {trip.departure.slice(0, 5)}</strong>
-                    <span>{trip.route}</span>
-                  </div>
-                  <div className="dashboard-upcoming-trip__occupancy">
-                    <strong>
-                      {trip.capacity === null
-                        ? `${trip.passengers} lugares ocupados`
-                        : `${trip.passengers}/${trip.capacity} lugares`}
-                    </strong>
-                    {trip.pendingPassengers > 0 && (
-                      <span>{trip.pendingPassengers} aguardando pagamento</span>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
       </main>
 
       <DashboardBottomNavigation />

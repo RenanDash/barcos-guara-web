@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   getMonthlySalesPeriod,
   getSaoPauloDateStartTimestamp,
+  summarizeMonthlyProfits,
   summarizeMonthlySales,
 } from './monthlySales.js';
 
@@ -24,12 +25,24 @@ test('monthly summary uses payment confirmation date and ignores missing dates a
       payment_confirmed_at: '2026-12-02T10:00:00.000Z',
       passengers: 2,
       payment_amount: 80.25,
+      payment_method: 'pix',
+      payment_type: 'pix',
+      mercadopago_fee_amount: null,
     },
     {
       payment_status: 'paid',
       payment_confirmed_at: '2026-12-03T10:00:00.000Z',
       passengers: 1,
       payment_amount: null,
+    },
+    {
+      payment_status: 'paid',
+      payment_confirmed_at: '2026-12-05T10:00:00.000Z',
+      passengers: 1,
+      payment_amount: 20,
+      payment_method: 'credit_card',
+      payment_type: 'credit_card',
+      mercadopago_fee_amount: '1.25',
     },
     {
       payment_status: 'pending',
@@ -63,14 +76,49 @@ test('monthly summary uses payment confirmation date and ignores missing dates a
       passengers: 0,
       revenueCents: 0,
       passengersWithoutAmount: 0,
+      feeReportedCents: 0,
+      feeEstimatedCents: 0,
+      feeUnavailableTransactions: 0,
+      mercadoPagoFeeCents: 0,
       revenue: 0,
     },
     {
       month: '2026-12',
-      passengers: 4,
-      revenueCents: 9025,
+      passengers: 5,
+      revenueCents: 11025,
       passengersWithoutAmount: 1,
-      revenue: 90.25,
+      feeReportedCents: 125,
+      feeEstimatedCents: 79,
+      feeUnavailableTransactions: 0,
+      mercadoPagoFeeCents: 204,
+      revenue: 110.25,
+    },
+  ]);
+});
+
+test('monthly profits subtract monthly expenses and Mercado Pago fees', () => {
+  assert.deepEqual(summarizeMonthlyProfits([
+    { month: '2026-11', revenueCents: 10000, mercadoPagoFeeCents: 100 },
+    { month: '2026-12', revenueCents: 5000, mercadoPagoFeeCents: 300 },
+  ], new Map([
+    ['2026-11', 4000],
+    ['2026-12', 7000],
+  ])), [
+    {
+      month: '2026-11',
+      revenueCents: 10000,
+      mercadoPagoFeeCents: 100,
+      expenseCents: 4000,
+      totalExpenseCents: 4100,
+      profitCents: 5900,
+    },
+    {
+      month: '2026-12',
+      revenueCents: 5000,
+      mercadoPagoFeeCents: 300,
+      expenseCents: 7000,
+      totalExpenseCents: 7300,
+      profitCents: -2300,
     },
   ]);
 });

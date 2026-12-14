@@ -157,16 +157,19 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
 3. Configure como **secrets das Edge Functions** no painel Supabase (ou com
    `supabase secrets set`) os valores `MP_CLIENT_ID`, `MP_CLIENT_SECRET`,
    `MP_REDIRECT_URI` (a URL OAuth acima), `MP_WEBHOOK_SECRET` e `APP_BASE_URL`
-   (a origem pública exata do site, sem caminho, por exemplo
-   `https://exemplo.com`), usado nos redirecionamentos de OAuth e checkout. As
-   funções aceitam chamadas CORS de qualquer origem; os endpoints validam os
-   dados e tokens recebidos e não dependem de cookies do navegador. As funções
-   também usam as variáveis padrão `SUPABASE_URL` e
-   `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
+   (a origem pública exata do site, sem caminho), usado no retorno do OAuth.
+   O Checkout Pro de cartão define os retornos com base na origem da requisição
+   e aceita somente `https://taxi-nautico-teste.web.app` e
+   `https://taxinautico.com.br`; qualquer outra origem é recusada antes da
+   criação da reserva pendente. As funções aceitam chamadas CORS de qualquer
+   origem; os endpoints validam os dados e tokens recebidos e não dependem de
+   cookies do navegador. As funções também usam as variáveis padrão
+   `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente Supabase.
    Não coloque credenciais privadas em variáveis `VITE_` nem as envie pelo chat.
 4. Implante as funções `mercadopago-oauth-start`,
    `mercadopago-oauth-callback`, `mercadopago-account-status`,
-   `create-pix-payment`, `pix-payment-status` e `mercadopago-webhook`.
+   `create-pix-payment`, `pix-payment-status`, `resume-pix-payment` e
+   `mercadopago-webhook`.
    A versão de `create-pix-payment` deste repositório valida o cupom e recebe
    do banco o total final; publique-a junto com a migração de promoções.
    Mantenha `verify_jwt = false` conforme `supabase/config.toml`; as funções
@@ -190,9 +193,9 @@ que as migrações e funções abaixo sejam implantadas e as contas conectadas.
   `create-pix-payment`) está implantada no mesmo projeto informado por
   `VITE_SUPABASE_URL`, com a configuração CORS deste repositório e
   `verify_jwt = false`. `APP_BASE_URL` deve apontar para o site público para
-  que os redirecionamentos de OAuth e checkout funcionem. Verifique também os
-  logs das Edge Functions no painel Supabase; erros de secrets ou de
-  autenticação aparecem ali.
+  que o retorno do OAuth funcione. Os retornos de cartão usam a allowlist acima.
+  Verifique também os logs das Edge Functions no painel Supabase; erros de
+  secrets ou de autenticação aparecem ali.
 
 ## Dados do dashboard
 
@@ -203,5 +206,6 @@ recorrentes são estimados em cada mês com o valor efetivo naquela data. O dash
 também mostra as viagens pagas cuja saída ainda não aconteceu.
 Para preencher a data automaticamente nos próximos pagamentos, aplique a migration
 `supabase/migrations/20261213050000_capture_booking_payment_confirmation.sql`.
-Cada pagamento pendente mantém a vaga por 15 minutos; se não for aprovado nesse
-prazo, a reserva expira e a vaga volta a ficar disponível.
+Cada pagamento Pix pendente expira em até 5 minutos; pagamentos com cartão
+mantêm o prazo de 15 minutos. Se não houver aprovação até o vencimento, a
+reserva expira e a vaga volta a ficar disponível.

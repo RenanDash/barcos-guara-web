@@ -1,6 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/http.ts";
 import type { BookingPayment } from "../_shared/payments.ts";
-import { reconcilePayment } from "../_shared/payments.ts";
+import { reconcilePayment, reconcilePendingCardPayment } from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 Deno.serve(async (request) => {
@@ -17,7 +17,7 @@ Deno.serve(async (request) => {
     const admin = createAdminClient();
     const { data: booking, error } = await admin
       .from("bookings")
-      .select("id, client_slug, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, checkout_token")
+      .select("id, client_slug, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, provider_preference_id, checkout_token")
       .eq("id", bookingId)
       .eq("checkout_token", checkoutToken)
       .maybeSingle();
@@ -25,14 +25,18 @@ Deno.serve(async (request) => {
     if (!booking) return jsonResponse({ error: "Pagamento não encontrado." }, 404);
 
     let status = booking.payment_status;
-    if (status === "pending" && booking.provider_payment_id) {
+    if (status === "pending" && booking.payment_method === "credit_card") {
+      status = await reconcilePendingCardPayment(admin, booking as BookingPayment);
+    } else if (status === "pending" && booking.provider_payment_id) {
       const result = await reconcilePayment(
         admin,
         booking as BookingPayment,
         booking.provider_payment_id,
       );
       status = result.status;
-    } else if (
+    }
+
+    if (
       status === "pending"
       && new Date(booking.payment_expires_at).getTime() <= Date.now()
     ) {

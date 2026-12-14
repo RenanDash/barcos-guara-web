@@ -1,6 +1,6 @@
 import { handleOptions, jsonResponse } from "../_shared/http.ts";
 import type { BookingPayment } from "../_shared/payments.ts";
-import { reconcilePayment } from "../_shared/payments.ts";
+import { reconcilePayment, reconcilePendingCardPayment } from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -32,19 +32,27 @@ Deno.serve(async (request) => {
 
     const { data: booking, error: bookingError } = await admin
       .from("bookings")
-      .select("id, client_slug, customer_email, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id")
+      .select("id, client_slug, customer_email, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, provider_preference_id, checkout_token")
       .eq("id", bookingId)
       .maybeSingle();
     if (bookingError) throw new Error("Could not load the customer reservation.");
     if (!booking || booking.customer_email?.toLowerCase() !== user.email.toLowerCase()) {
       return jsonResponse({ error: "Passagem não encontrada para esta conta." }, 404);
     }
-    if (booking.payment_method !== "pix") {
-      return jsonResponse({ error: "Esta passagem não foi paga com Pix." }, 409);
+    if (!["pix", "credit_card"].includes(booking.payment_method)) {
+      return jsonResponse({ error: "Esta passagem não possui pagamento pendente suportado." }, 409);
     }
     if (booking.payment_status !== "pending") {
       return jsonResponse({
         status: booking.payment_status,
+        amount: booking.payment_amount,
+        expiresAt: booking.payment_expires_at,
+      });
+    }
+    if (booking.payment_method === "credit_card") {
+      const status = await reconcilePendingCardPayment(admin, booking as BookingPayment);
+      return jsonResponse({
+        status,
         amount: booking.payment_amount,
         expiresAt: booking.payment_expires_at,
       });
@@ -78,9 +86,9 @@ Deno.serve(async (request) => {
     });
   } catch (error) {
     console.error(
-      "Could not resume pending customer Pix:",
+      "Could not reconcile pending customer payment:",
       error instanceof Error ? error.message : "Unknown error",
     );
-    return jsonResponse({ error: "Não foi possível recuperar o Pix pendente." }, 500);
+    return jsonResponse({ error: "Não foi possível atualizar o pagamento pendente." }, 500);
   }
 });

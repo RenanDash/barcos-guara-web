@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   getPublicScheduleConfig,
   getPublicTripAvailability,
@@ -20,6 +20,11 @@ import {
   parseCurrencyValue,
 } from '../data/inputMasks';
 import { createCheckoutRequestId } from '../data/checkoutRequestId';
+import {
+  CLIENT_BOOKING_HISTORY_STATE_KEY,
+  createClientBookingHistoryState,
+  readClientBookingHistoryState,
+} from '../data/bookingDialogHistory';
 import { previewPromotion } from '../data/promotionStorage';
 import { getPublicCancellationPolicy } from '../data/cancellationStorage';
 import { formatCancellationPolicyNotice } from '../data/cancellationRules';
@@ -45,7 +50,22 @@ import {
 } from '../data/mercadoPago';
 
 const AVAILABILITY_REFRESH_MS = 60_000;
-const PAYMENT_STATUS_POLL_DELAYS_MS = [3_000, 6_000, 12_000, 24_000, 30_000];
+const PAYMENT_STATUS_POLL_INTERVAL_MS = 10_000;
+
+function formatCountdown(seconds) {
+  if (!Number.isFinite(seconds)) return '--:--';
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const minutes = Math.floor(safeSeconds / 60);
+  const remainingSeconds = safeSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remainingSeconds).padStart(2, '0')}`;
+}
+
+function getPaymentStatusErrorMessage(error) {
+  if (error?.message === 'Could not update the reservation payment status.') {
+    return 'Não foi possível atualizar o pagamento agora. Vamos tentar novamente automaticamente. Não faça outro pagamento enquanto este Pix estiver ativo.';
+  }
+  return error?.message || 'Não foi possível consultar o pagamento. Vamos tentar novamente automaticamente.';
+}
 
 function getPendingPaymentStorageKey(clientSlug) {
   return `pendingMercadoPagoPayment:${clientSlug}`;
@@ -144,6 +164,7 @@ function DestinationCard({ card, onBookingStart }) {
 
 function ClientPage({ client, initialClientLoading = false }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const today = new Date();
   const minDate = toDateInputValue(today);
   const maxDateValue = new Date(today);
@@ -192,6 +213,9 @@ function ClientPage({ client, initialClientLoading = false }) {
   );
   const [isSigningInWithGoogle, setIsSigningInWithGoogle] = useState(false);
   const [paymentState, setPaymentState] = useState({ payment: null, error: '', copied: false });
+  const [paymentStatusError, setPaymentStatusError] = useState('');
+  const [paymentClockNow, setPaymentClockNow] = useState(() => Date.now());
+  const [nextPaymentCheckAt, setNextPaymentCheckAt] = useState(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState('pix');
   const [formData, setFormData] = useState({
     ...storedCustomerProfile.profile,
@@ -199,10 +223,77 @@ function ClientPage({ client, initialClientLoading = false }) {
     observacao: '',
   });
   const checkoutRequestIdRef = useRef(null);
+  const bookingDialogHistoryRef = useRef({ id: '', depth: -1 });
+  const paymentStateRef = useRef(paymentState.payment);
+  paymentStateRef.current = paymentState.payment;
   const destinationCards = getDestinationCards(scheduleState.config, client.image);
   const dateDialogRef = useRef(null);
   const tripsDialogRef = useRef(null);
   const bookingDialogRef = useRef(null);
+  const activePayment = paymentState.payment;
+  const pixPaymentRemainingSeconds = activePayment?.paymentMethod === 'credit_card'
+    ? null
+    : Number.isFinite(Date.parse(activePayment?.expiresAt ?? ''))
+      ? Math.max(0, Math.ceil((Date.parse(activePayment.expiresAt) - paymentClockNow) / 1000))
+      : null;
+  const isPixPaymentExpired = activePayment?.paymentMethod !== 'credit_card'
+    && ['pending', 'in_process'].includes(activePayment?.status)
+    && pixPaymentRemainingSeconds === 0;
+  const paymentCheckCountdown = nextPaymentCheckAt === null
+    ? null
+    : Math.max(0, Math.ceil((nextPaymentCheckAt - paymentClockNow) / 1000));
+
+  const pushClientBookingDialogState = (
+    dialogStep,
+    bookingFormStep = null,
+    startNewFlow = false,
+  ) => {
+    const state = createClientBookingHistoryState(
+      startNewFlow ? null : bookingDialogHistoryRef.current,
+      createCheckoutRequestId(),
+      dialogStep,
+      bookingFormStep,
+    );
+    navigate(
+      `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      {
+        state: {
+          ...(location.state && typeof location.state === 'object' ? location.state : {}),
+          [CLIENT_BOOKING_HISTORY_STATE_KEY]: state,
+        },
+        preventScrollReset: true,
+      },
+    );
+    bookingDialogHistoryRef.current = { id: state.id, depth: state.depth };
+    if (bookingFormStep) setBookingFormStep(bookingFormStep);
+    setDialogStep(dialogStep);
+  };
+
+  const startClientBookingDialogFlow = (dialogStep, bookingFormStep = null) => {
+    pushClientBookingDialogState(dialogStep, bookingFormStep, true);
+  };
+
+  const advanceClientBookingDialogFlow = (dialogStep, bookingFormStep = null) => {
+    pushClientBookingDialogState(dialogStep, bookingFormStep);
+  };
+
+  const closeClientBookingDialogFlow = (fromBrowserBack = false) => {
+    const flow = bookingDialogHistoryRef.current;
+    bookingDialogHistoryRef.current = { id: '', depth: -1 };
+    if (!fromBrowserBack && flow.id && flow.depth >= 0) {
+      navigate(-(flow.depth + 1));
+    }
+    setDialogStep(null);
+  };
+
+  const returnToBookingReview = () => {
+    const flow = bookingDialogHistoryRef.current;
+    if (flow.id && flow.depth > 0) {
+      navigate(-1);
+      return;
+    }
+    setBookingFormStep('review');
+  };
 
   useEffect(() => {
     if (!dialogStep) return undefined;
@@ -213,6 +304,24 @@ function ClientPage({ client, initialClientLoading = false }) {
 
     return () => window.clearInterval(intervalId);
   }, [dialogStep]);
+
+  useEffect(() => {
+    const payment = paymentState.payment;
+    if (
+      !payment
+      || payment.paymentMethod === 'credit_card'
+      || !['pending', 'in_process'].includes(payment.status)
+    ) return undefined;
+
+    const intervalId = window.setInterval(() => setPaymentClockNow(Date.now()), 1000);
+    setPaymentClockNow(Date.now());
+    return () => window.clearInterval(intervalId);
+  }, [
+    paymentState.payment?.bookingId,
+    paymentState.payment?.expiresAt,
+    paymentState.payment?.paymentMethod,
+    paymentState.payment?.status,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -353,10 +462,9 @@ function ClientPage({ client, initialClientLoading = false }) {
     setPromotionCode('');
     setAppliedPromotion(null);
     setPromotionState({ validating: false, error: '', message: '' });
-    setBookingFormStep('details');
     setShowBookingDetails(false);
     setBookingError('');
-    setDialogStep(trip ? 'booking' : 'trips');
+    startClientBookingDialogFlow(trip ? 'booking' : 'trips', 'details');
   }, [client.slug, scheduleState.config]);
 
   useEffect(() => {
@@ -415,6 +523,11 @@ function ClientPage({ client, initialClientLoading = false }) {
   useEffect(() => {
     if (!new URLSearchParams(location.search).has('payment_return')) return;
 
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${location.pathname}${location.hash}`,
+    );
     const storageKey = getPendingPaymentStorageKey(client.slug);
     const storedPayment = sessionStorage.getItem(storageKey);
     if (!storedPayment) {
@@ -450,7 +563,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           error: '',
           copied: false,
         });
-        setDialogStep('booking');
+        startClientBookingDialogFlow('booking', 'details');
       } catch {
         sessionStorage.removeItem(storageKey);
         setPaymentState({
@@ -460,8 +573,6 @@ function ClientPage({ client, initialClientLoading = false }) {
         });
       }
     }
-
-    window.history.replaceState(window.history.state, '', `${location.pathname}${location.hash}`);
   }, [client.slug, location.hash, location.pathname, location.search]);
 
   useEffect(() => {
@@ -484,6 +595,38 @@ function ClientPage({ client, initialClientLoading = false }) {
   }, [dialogStep]);
 
   useEffect(() => {
+    if (!dialogStep) return undefined;
+
+    const handleBrowserBack = (event) => {
+      const currentFlow = bookingDialogHistoryRef.current;
+      if (!currentFlow.id) return;
+
+      const historyState = readClientBookingHistoryState(event.state);
+      if (historyState?.id !== currentFlow.id) {
+        closeClientBookingDialogFlow(true);
+        return;
+      }
+
+      bookingDialogHistoryRef.current = {
+        id: historyState.id,
+        depth: historyState.depth,
+      };
+      if (paymentStateRef.current) {
+        closeClientBookingDialogFlow();
+        return;
+      }
+
+      setDialogStep(historyState.dialogStep);
+      if (historyState.bookingFormStep) {
+        setBookingFormStep(historyState.bookingFormStep);
+      }
+    };
+
+    window.addEventListener('popstate', handleBrowserBack);
+    return () => window.removeEventListener('popstate', handleBrowserBack);
+  }, [dialogStep, navigate]);
+
+  useEffect(() => {
     const payment = paymentState.payment;
     if (
       payment?.paymentMethod === 'credit_card'
@@ -491,27 +634,24 @@ function ClientPage({ client, initialClientLoading = false }) {
     ) {
       sessionStorage.removeItem(getPendingPaymentStorageKey(client.slug));
     }
-    if (!payment || !['pending', 'in_process'].includes(payment.status)) return undefined;
+    if (!payment || !['pending', 'in_process'].includes(payment.status)) {
+      setNextPaymentCheckAt(null);
+      setPaymentStatusError('');
+      return undefined;
+    }
 
     let active = true;
     let requestInProgress = false;
-    let pollDelayIndex = 0;
+    let checkImmediatelyAfterCurrent = false;
     let timerId;
     const scheduleNextCheck = () => {
-      if (!active || document.visibilityState === 'hidden') return;
+      if (!active || document.visibilityState === 'hidden') {
+        setNextPaymentCheckAt(null);
+        return;
+      }
 
-      const delayIndex = Math.min(
-        pollDelayIndex,
-        PAYMENT_STATUS_POLL_DELAYS_MS.length - 1,
-      );
-      pollDelayIndex = Math.min(
-        pollDelayIndex + 1,
-        PAYMENT_STATUS_POLL_DELAYS_MS.length - 1,
-      );
-      timerId = window.setTimeout(
-        checkStatus,
-        PAYMENT_STATUS_POLL_DELAYS_MS[delayIndex],
-      );
+      setNextPaymentCheckAt(Date.now() + PAYMENT_STATUS_POLL_INTERVAL_MS);
+      timerId = window.setTimeout(checkStatus, PAYMENT_STATUS_POLL_INTERVAL_MS);
     };
     const checkStatus = async () => {
       if (
@@ -521,9 +661,11 @@ function ClientPage({ client, initialClientLoading = false }) {
       ) return;
 
       requestInProgress = true;
+      setNextPaymentCheckAt(null);
       try {
         const status = await getMercadoPagoPaymentStatus(payment.bookingId, payment.checkoutToken);
         if (active) {
+          setPaymentStatusError('');
           setPaymentState((current) => ({
             ...current,
             payment: { ...current.payment, ...status },
@@ -531,11 +673,20 @@ function ClientPage({ client, initialClientLoading = false }) {
         }
       } catch (statusError) {
         if (active) {
-          setPaymentState((current) => ({ ...current, error: statusError.message }));
+          setPaymentStatusError(getPaymentStatusErrorMessage(statusError));
         }
       } finally {
         requestInProgress = false;
-        scheduleNextCheck();
+        if (active) {
+          if (document.visibilityState === 'hidden') {
+            setNextPaymentCheckAt(null);
+          } else if (checkImmediatelyAfterCurrent) {
+            checkImmediatelyAfterCurrent = false;
+            checkStatus();
+          } else {
+            scheduleNextCheck();
+          }
+        }
       }
     };
 
@@ -543,12 +694,18 @@ function ClientPage({ client, initialClientLoading = false }) {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         window.clearTimeout(timerId);
+        timerId = undefined;
+        setNextPaymentCheckAt(null);
         return;
       }
 
-      if (requestInProgress) return;
       window.clearTimeout(timerId);
-      pollDelayIndex = 0;
+      timerId = undefined;
+      setNextPaymentCheckAt(null);
+      if (requestInProgress) {
+        checkImmediatelyAfterCurrent = true;
+        return;
+      }
       checkStatus();
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -563,6 +720,7 @@ function ClientPage({ client, initialClientLoading = false }) {
     paymentState.payment?.checkoutToken,
     paymentState.payment?.paymentMethod,
     paymentState.payment?.status,
+    paymentState.payment?.expiresAt,
   ]);
 
   const handleChange = (event) => {
@@ -590,7 +748,7 @@ function ClientPage({ client, initialClientLoading = false }) {
     setPromotionCode('');
     setAppliedPromotion(null);
     setPromotionState({ validating: false, error: '', message: '' });
-    setDialogStep('date');
+    startClientBookingDialogFlow('date');
   };
 
   const handleGoogleForBooking = async () => {
@@ -631,7 +789,7 @@ function ClientPage({ client, initialClientLoading = false }) {
         selectedRouteKey === null || getRouteKey(trip.route) === selectedRouteKey
       ))
     ) {
-      setDialogStep('trips');
+      advanceClientBookingDialogFlow('trips');
     }
   };
 
@@ -708,19 +866,18 @@ function ClientPage({ client, initialClientLoading = false }) {
     && !cancellationPolicyState.error
     && acceptedCancellationPolicyVersion === cancellationPolicyState.policy?.version;
 
-  const handleApplyPromotion = async () => {
-    setPromotionState({ validating: true, error: '', message: '' });
-    const code = normalizePromotionCode(promotionCode);
-
+  const handleApplyPromotion = async (value = promotionCode) => {
+    const code = normalizePromotionCode(value);
     if (!isValidPromotionCode(code)) {
       setPromotionState({
         validating: false,
-        error: 'Informe um código com 4 letras seguidas de 2 números.',
+        error: 'O formato do cupom deve ser AAAA11: 4 letras seguidas de 2 números.',
         message: '',
       });
       return;
     }
 
+    setPromotionState({ validating: true, error: '', message: '' });
     if (estimatedTotal === null) {
       setPromotionState({
         validating: false,
@@ -771,7 +928,7 @@ function ClientPage({ client, initialClientLoading = false }) {
     }
 
     if (bookingFormStep === 'details') {
-      setBookingFormStep('review');
+      advanceClientBookingDialogFlow('booking', 'review');
       return;
     }
 
@@ -799,7 +956,7 @@ function ClientPage({ client, initialClientLoading = false }) {
         setBookingError(`Não foi possível confirmar a política de cancelamento: ${policyError.message}`);
         return;
       }
-      setBookingFormStep('payment');
+      advanceClientBookingDialogFlow('booking', 'payment');
       return;
     }
 
@@ -808,7 +965,7 @@ function ClientPage({ client, initialClientLoading = false }) {
       setCancellationPolicyState({ policy: latestPolicy, error: '', loading: false });
       if (latestPolicy.version !== acceptedCancellationPolicyVersion) {
         setAcceptedCancellationPolicyVersion(null);
-        setBookingFormStep('review');
+        returnToBookingReview();
         setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
         return;
       }
@@ -863,7 +1020,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           discountType: payment.promotionDiscountType,
           discountValue: Number(payment.promotionDiscountValue),
         }));
-        setBookingFormStep('review');
+        returnToBookingReview();
         setPromotionState({
           validating: false,
           error: '',
@@ -885,7 +1042,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           loading: false,
         });
         setAcceptedCancellationPolicyVersion(null);
-        setBookingFormStep('review');
+        returnToBookingReview();
         setBookingError('A política de cancelamento mudou. Revise e aceite a nova regra antes de continuar.');
         checkoutRequestIdRef.current = null;
         return;
@@ -953,11 +1110,16 @@ function ClientPage({ client, initialClientLoading = false }) {
 
   const handleDialogCancel = (event) => {
     event.preventDefault();
-    setDialogStep(null);
+    const flow = bookingDialogHistoryRef.current;
+    if (paymentState.payment || !flow.id || flow.depth <= 0) {
+      closeClientBookingDialogFlow();
+      return;
+    }
+    navigate(-1);
   };
   const handleCloseBooking = () => {
     sessionStorage.removeItem(getPendingGoogleBookingStorageKey(client.slug));
-    setDialogStep(null);
+    closeClientBookingDialogFlow();
     if (paymentState.payment) return;
 
     setSelectedTrip(null);
@@ -1024,7 +1186,7 @@ function ClientPage({ client, initialClientLoading = false }) {
             className="booking-dialog__close"
             type="button"
             aria-label="Fechar seleção de data"
-            onClick={() => setDialogStep(null)}
+            onClick={closeClientBookingDialogFlow}
           >
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" />
@@ -1084,14 +1246,16 @@ function ClientPage({ client, initialClientLoading = false }) {
                 ));
                 const isDisabled = dateValue < minDate || dateValue > maxDate || !hasTrips;
                 const isSelected = dateValue === selectedDate;
+                const isToday = dateValue === minDate;
 
                 return (
                   <button
-                    className={`calendar-day${isDisabled ? ' calendar-day--disabled' : ''}${isSelected ? ' calendar-day--selected' : ''}`}
+                    className={`calendar-day${isDisabled ? ' calendar-day--disabled' : ''}${isSelected ? ' calendar-day--selected' : ''}${isToday ? ' calendar-day--today' : ''}`}
                     key={dateValue}
                     type="button"
                     aria-label={formatDate(dateValue)}
                     aria-pressed={isSelected}
+                    aria-current={isToday ? 'date' : undefined}
                     disabled={isDisabled}
                     onClick={() => setSelectedDate(dateValue)}
                   >
@@ -1125,7 +1289,7 @@ function ClientPage({ client, initialClientLoading = false }) {
             className="booking-dialog__close"
             type="button"
             aria-label="Fechar viagens disponíveis"
-            onClick={handleDialogCancel}
+            onClick={closeClientBookingDialogFlow}
           >
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" />
@@ -1226,7 +1390,6 @@ function ClientPage({ client, initialClientLoading = false }) {
                     onClick={() => {
                       setSelectedTrip(trip);
                       setAcceptedCancellationPolicyVersion(null);
-                      setBookingFormStep('details');
                       setFormData((prev) => ({ ...prev, passageiros: '1' }));
                       setPromotionCode('');
                       setAppliedPromotion(null);
@@ -1235,7 +1398,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                       setBookingError('');
                       setPaymentState({ payment: null, error: '', copied: false });
                       setSelectedPaymentMethod('pix');
-                      setDialogStep('booking');
+                      advanceClientBookingDialogFlow('booking', 'details');
                     }}
                   >
                     {purchaseActionLabel === 'Comprar passagem' && (
@@ -1438,7 +1601,9 @@ function ClientPage({ client, initialClientLoading = false }) {
                       {paymentState.payment.paymentMethod === 'credit_card'
                         ? 'Aguardando confirmação do pagamento com cartão pelo Mercado Pago.'
                         : 'Escaneie o QR Code ou copie o código Pix.'}{' '}
-                      A vaga fica reservada até{' '}
+                      {paymentState.payment.paymentMethod === 'credit_card'
+                        ? 'A vaga fica reservada até '
+                        : 'Este Pix expira às '}
                       {formatSaoPauloTime(new Date(paymentState.payment.expiresAt))}.
                     </p>
                     {paymentState.payment.bookingSummary?.promotionCode && (
@@ -1452,7 +1617,7 @@ function ClientPage({ client, initialClientLoading = false }) {
                         </span>
                       </div>
                     )}
-                    {paymentState.payment.paymentMethod !== 'credit_card'
+                    {paymentState.payment.paymentMethod !== 'credit_card' && !isPixPaymentExpired
                       && paymentState.payment.qrCodeBase64 && (
                         <img
                           className="booking-payment__qr"
@@ -1468,40 +1633,56 @@ function ClientPage({ client, initialClientLoading = false }) {
                     </p>
                     {paymentState.payment.paymentMethod !== 'credit_card' && (
                       <>
-                        <textarea
-                          className="booking-payment__pix-code"
-                          aria-label="Pix Copia e Cola"
-                          readOnly
-                          rows={3}
-                          value={paymentState.payment.pixCopyPaste ?? ''}
-                        />
-                        <button
-                          className="button button--primary booking-payment__copy"
-                          type="button"
-                          disabled={!paymentState.payment.pixCopyPaste}
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
-                              setPaymentState((current) => ({ ...current, copied: true, error: '' }));
-                            } catch {
-                              setPaymentState((current) => ({
-                                ...current,
-                                error: 'Não foi possível copiar. Selecione e copie o código Pix manualmente.',
-                              }));
-                            }
-                          }}
-                        >
-                          {paymentState.copied ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
-                        </button>
+                        {isPixPaymentExpired ? (
+                          <p className="booking-payment__expired" role="status">
+                            O prazo do Pix terminou. Estamos confirmando o status; não tente pagar novamente.
+                          </p>
+                        ) : (
+                          <>
+                            <textarea
+                              className="booking-payment__pix-code"
+                              aria-label="Pix Copia e Cola"
+                              readOnly
+                              rows={3}
+                              value={paymentState.payment.pixCopyPaste ?? ''}
+                            />
+                            <button
+                              className="button button--primary booking-payment__copy"
+                              type="button"
+                              disabled={!paymentState.payment.pixCopyPaste}
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(paymentState.payment.pixCopyPaste);
+                                  setPaymentState((current) => ({ ...current, copied: true, error: '' }));
+                                } catch {
+                                  setPaymentState((current) => ({
+                                    ...current,
+                                    error: 'Não foi possível copiar. Selecione e copie o código Pix manualmente.',
+                                  }));
+                                }
+                              }}
+                            >
+                              {paymentState.copied ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
+                            </button>
+                          </>
+                        )}
+                        <div className="booking-payment__timers" aria-label="Tempos do Pix">
+                          <p>
+                            <span>Próxima atualização</span>
+                            <strong>
+                              {paymentCheckCountdown === null
+                                ? 'Consultando...'
+                                : formatCountdown(paymentCheckCountdown)}
+                            </strong>
+                          </p>
+                        </div>
                       </>
                     )}
-                    {paymentState.error ? (
-                      <ManagementError message={paymentState.error} />
-                    ) : (
-                      <p className="booking-payment__status" role="status">
-                        Aguardando confirmação do Mercado Pago...
-                      </p>
-                    )}
+                    {paymentState.error && <ManagementError message={paymentState.error} />}
+                    {paymentStatusError && <ManagementError message={paymentStatusError} />}
+                    <p className="booking-payment__status" role="status">
+                      Aguardando confirmação do Mercado Pago...
+                    </p>
                   </>
                 )}
               </div>
@@ -1682,29 +1863,23 @@ function ClientPage({ client, initialClientLoading = false }) {
                         autoComplete="off"
                         maxLength={6}
                         value={promotionCode}
-                        placeholder="AMOR26"
+                        placeholder="AAAA11"
                         disabled={promotionState.validating}
                         onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
-                            event.preventDefault();
-                            handleApplyPromotion();
-                          }
+                          if (event.key === 'Enter') event.preventDefault();
                         }}
                         onChange={(event) => {
-                          setPromotionCode(event.target.value.toUpperCase());
+                          const code = normalizePromotionCode(event.target.value);
+                          setPromotionCode(code);
                           setAppliedPromotion(null);
-                          setPromotionState({ validating: false, error: '', message: '' });
+                          if (code.length === 6) {
+                            void handleApplyPromotion(code);
+                          } else {
+                            setPromotionState({ validating: false, error: '', message: '' });
+                          }
                         }}
                       />
                     </label>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      disabled={promotionState.validating || !promotionCode.trim()}
-                      onClick={handleApplyPromotion}
-                    >
-                      {promotionState.validating ? 'Verificando...' : 'Aplicar'}
-                    </button>
                     {promotionState.error && (
                       <ManagementError message={promotionState.error} />
                     )}
@@ -1851,16 +2026,6 @@ function ClientPage({ client, initialClientLoading = false }) {
                   </button>
                 ) : (
                   <>
-                    <button
-                      className="button button--secondary"
-                      type="button"
-                      onClick={() => {
-                        setBookingFormStep('review');
-                        setBookingError('');
-                      }}
-                    >
-                      Voltar para cupom e regras
-                    </button>
                     <button
                       type="submit"
                       className="button button--primary"

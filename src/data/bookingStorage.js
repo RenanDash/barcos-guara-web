@@ -4,7 +4,7 @@ import { getMonthlySalesPeriod, summarizeMonthlySales } from './monthlySales';
 export async function getBookings(clientSlug) {
   const data = await fetchAllSupabaseRows(() => getSupabase()
     .from('bookings')
-    .select('id, trip_id, trip_kind, travel_date, route, departure, price, customer_name, customer_phone, passengers, payment_status, payment_amount, payment_method, payment_type, payment_expires_at, promotion_code_snapshot, promotion_subtotal, promotion_discount, capacity_snapshot, created_at, booking_seats(passenger_number, seat_number, released_at)')
+    .select('id, trip_id, trip_kind, travel_date, route, departure, price, customer_name, customer_phone, passengers, notes, payment_status, payment_amount, payment_method, payment_type, payment_expires_at, promotion_code_snapshot, promotion_subtotal, promotion_discount, capacity_snapshot, created_at, booking_seats(passenger_number, seat_number, released_at)')
     .eq('client_slug', clientSlug)
     .order('travel_date')
     .order('departure')
@@ -22,6 +22,7 @@ export async function getBookings(clientSlug) {
     nome: booking.customer_name,
     telefone: booking.customer_phone ?? '',
     passageiros: booking.passengers,
+    notes: booking.notes ?? '',
     paymentStatus: booking.payment_status,
     paymentAmount: booking.payment_amount,
     paymentMethod: booking.payment_method,
@@ -67,7 +68,7 @@ export async function getMonthlySalesSummary(clientSlug) {
   const { monthKeys, startAt, endAt } = getMonthlySalesPeriod();
   const data = await fetchAllSupabaseRows(() => getSupabase()
     .from('bookings')
-    .select('payment_confirmed_at, passengers, payment_amount, payment_status')
+    .select('payment_confirmed_at, passengers, payment_amount, payment_status, payment_method, payment_type, mercadopago_fee_amount')
     .eq('client_slug', clientSlug)
     .eq('payment_status', 'paid')
     .gte('payment_confirmed_at', startAt)

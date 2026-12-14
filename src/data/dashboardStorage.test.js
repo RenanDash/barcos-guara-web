@@ -8,6 +8,7 @@ import {
   summarizePaymentsByType,
   summarizeUpcomingTrips,
   sumMercadoPagoFeeCents,
+  summarizeMercadoPagoFees,
 } from './dashboardSummary.js';
 
 test('sums reported Mercado Pago fees and ignores missing or invalid values', () => {
@@ -17,6 +18,22 @@ test('sums reported Mercado Pago fees and ignores missing or invalid values', ()
     { mercadopago_fee_amount: null },
     { mercadopago_fee_amount: 'invalid' },
   ]), 205);
+});
+
+test('separates reported fees from per-payment estimates for Pix and credit', () => {
+  assert.deepEqual(summarizeMercadoPagoFees([
+    { payment_method: 'pix', payment_type: 'pix', payment_amount: '1.00', mercadopago_fee_amount: null },
+    { payment_method: 'pix', payment_type: 'pix', payment_amount: '2.00', mercadopago_fee_amount: null },
+    { payment_method: 'credit_card', payment_type: 'credit_card', payment_amount: '10.00', mercadopago_fee_amount: null },
+    { payment_method: 'pix', payment_type: 'pix', payment_amount: '5.00', mercadopago_fee_amount: '0.07' },
+    { payment_type: 'cash', payment_amount: '20.00', mercadopago_fee_amount: null },
+    { payment_method: null, payment_type: 'pix', payment_amount: '10.00', mercadopago_fee_amount: null },
+    { payment_method: 'credit_card', payment_type: 'credit_card', payment_amount: null, mercadopago_fee_amount: null },
+  ]), {
+    estimatedCents: 53,
+    reportedCents: 7,
+    unavailableTransactions: 1,
+  });
 });
 
 test('paid summary counts passengers and excludes unknown amounts from revenue', () => {

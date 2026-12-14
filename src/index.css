@@ -1845,6 +1845,37 @@ textarea {
   font-size: 0.86rem;
 }
 
+.booking-payment__timers {
+  display: grid;
+  width: min(100%, 340px);
+  gap: 8px;
+}
+
+.booking-payment__timers p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--card-strong);
+  font-size: 0.86rem;
+}
+
+.booking-payment__timers strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.booking-payment__expired {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-weight: 650;
+  text-align: center;
+}
+
 .booking-payment__confirmation {
   display: grid;
   justify-items: center;
@@ -3005,9 +3036,7 @@ textarea {
 
 .promotion-coupon {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
   margin-block: 4px;
 }
 
@@ -3863,6 +3892,7 @@ textarea {
 }
 
 .boat-seat {
+  position: relative;
   display: grid;
   min-width: 0;
   min-height: 76px;
@@ -3918,6 +3948,128 @@ button.boat-seat:hover {
   border-color: #d6c18f;
   color: #65501e;
   background: #fff8e7;
+}
+
+.boat-seat__comment {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.boat-seat__comment[open] {
+  z-index: 20;
+}
+
+.boat-seat__comment-trigger {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: var(--card);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  list-style: none;
+}
+
+.boat-seat__comment-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.boat-seat__comment-trigger::marker {
+  content: "";
+}
+
+.boat-seat__comment-trigger:hover,
+.boat-seat__comment-trigger:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.boat-seat__comment-trigger svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.boat-seat__comment-popup {
+  position: absolute;
+  z-index: 21;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: min(240px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 0.88rem;
+  line-height: 1.45;
+  text-align: left;
+  transform: translateX(-50%);
+}
+
+.boat-seat__comment-content {
+  max-height: min(240px, 50vh);
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.boat-seat__comment-content strong {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 0.82rem;
+}
+
+.boat-seat__comment-content p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.boat-seat__comment--left .boat-seat__comment-popup {
+  left: 0;
+  transform: none;
+}
+
+.boat-seat__comment--right .boat-seat__comment-popup {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+.boat-seat__comment--left .boat-seat__comment-popup::after,
+.boat-seat__comment--right .boat-seat__comment-popup::after,
+.boat-seat__comment--center .boat-seat__comment-popup::after {
+  position: absolute;
+  bottom: -7px;
+  width: 0;
+  height: 0;
+  border-top: 7px solid var(--card);
+  border-right: 7px solid transparent;
+  border-left: 7px solid transparent;
+  content: "";
+}
+
+.boat-seat__comment--left .boat-seat__comment-popup::after {
+  left: 12px;
+}
+
+.boat-seat__comment--right .boat-seat__comment-popup::after {
+  right: 12px;
+}
+
+.boat-seat__comment--center .boat-seat__comment-popup::after {
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .customer-booking-filters {
@@ -4051,6 +4203,45 @@ button.boat-seat:hover {
   border-radius: 15px;
   color: #1c1c1e;
   background: #f7f7fa;
+}
+
+.management-history-trip__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.management-history-trip__identity {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.management-history-trip__route {
+  display: block;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.management-history-trip__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.management-history-trip__meta span {
+  overflow-wrap: anywhere;
+}
+
+.management-history-trip__header .section-head__title-row {
+  flex: 0 0 auto;
+  margin: 0;
 }
 
 .management-saved-trip.customer-booking-trip--upcoming {
@@ -4720,7 +4911,7 @@ button.boat-seat:hover {
 
 .dashboard-summary-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 13px;
 }
 
@@ -4806,7 +4997,7 @@ button.boat-seat:hover {
 
 .dashboard-monthly-row {
   display: grid;
-  grid-template-columns: minmax(0, 110px) minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 170px) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 10px 14px;
 }
@@ -4836,7 +5027,11 @@ button.boat-seat:hover {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #007aff, #34c759);
+  background: #34c759;
+}
+
+.dashboard-monthly-row__track span.is-negative {
+  background: #ff3b30;
 }
 
 .dashboard-monthly-row > strong {
@@ -4846,40 +5041,8 @@ button.boat-seat:hover {
   white-space: nowrap;
 }
 
-.dashboard-upcoming {
-  margin-top: 0;
-}
-
-.dashboard-upcoming-list {
-  display: grid;
-  gap: 10px;
-}
-
-.dashboard-upcoming-trip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 0;
-  border-bottom: 1px solid #e5e5ea;
-}
-
-.dashboard-upcoming-trip > div {
-  display: grid;
-  gap: 4px;
-}
-
-.dashboard-upcoming-trip strong {
-  color: var(--text);
-}
-
-.dashboard-upcoming-trip span {
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.dashboard-upcoming-trip__occupancy {
-  text-align: right;
+.dashboard-monthly-row__loss {
+  color: #ff3b30;
 }
 
 .dashboard-bottom-nav {
@@ -4983,6 +5146,10 @@ button.boat-seat:hover {
 
 .report-metric--upcoming-paid {
   border-top: 3px solid #008f5a;
+}
+
+.report-metric--fees {
+  border-top: 3px solid #5856d6;
 }
 
 .report-panel {
@@ -5805,8 +5972,18 @@ button.boat-seat:hover {
   }
 
   .dashboard-monthly-row {
-    grid-template-columns: minmax(0, 76px) minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, 1fr) max-content;
     gap: 8px;
+  }
+
+  .dashboard-monthly-row__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .dashboard-monthly-row > strong {
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .dashboard-monthly-row > strong {
@@ -5815,16 +5992,6 @@ button.boat-seat:hover {
 
   .dashboard-monthly-row__month {
     font-size: 0.78rem;
-  }
-
-  .dashboard-upcoming-trip {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .dashboard-upcoming-trip__occupancy {
-    text-align: left;
   }
 
   .management-card,
@@ -6311,10 +6478,6 @@ button.boat-seat:hover {
   .dashboard-monthly-row__track,
   .dashboard-breakdown__track {
     background: #3a3a40;
-  }
-
-  .dashboard-upcoming-trip {
-    border-bottom-color: var(--border);
   }
 
   .management-shortcut:hover .management-shortcut__action {

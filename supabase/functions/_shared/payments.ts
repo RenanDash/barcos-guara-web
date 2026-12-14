@@ -5,6 +5,7 @@ import {
   getMercadoPagoCollectorFeeAmount,
   type MercadoPagoFeeDetail,
 } from "./mercadoPagoFee.ts";
+import { findMatchingCardPayment } from "./card-payment-search.js";
 
 export interface MercadoPagoPayment {
   id: number | string;
@@ -35,6 +36,30 @@ export interface MercadoPagoRefund {
   status: string;
 }
 
+export function getMercadoPagoErrorDetails(value: unknown) {
+  if (typeof value !== "object" || value === null) return {};
+  const body = value as Record<string, unknown>;
+  const causes = Array.isArray(body.cause)
+    ? body.cause.slice(0, 5).flatMap((cause) => {
+      if (typeof cause !== "object" || cause === null) return [];
+      const details = cause as Record<string, unknown>;
+      return [{
+        code: typeof details.code === "string" || typeof details.code === "number"
+          ? details.code
+          : undefined,
+        description: typeof details.description === "string"
+          ? details.description.slice(0, 300)
+          : undefined,
+      }];
+    })
+    : [];
+  return {
+    error: typeof body.error === "string" ? body.error.slice(0, 300) : undefined,
+    message: typeof body.message === "string" ? body.message.slice(0, 300) : undefined,
+    causes,
+  };
+}
+
 export class MercadoPagoRefundError extends Error {
   status: number;
 
@@ -53,6 +78,7 @@ export interface BookingPayment {
   payment_amount: number;
   payment_expires_at: string;
   provider_payment_id: string | null;
+  provider_preference_id?: string | null;
   checkout_token: string;
 }
 
@@ -64,8 +90,56 @@ export async function fetchMercadoPagoPayment(
     `https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
-  if (!response.ok) throw new Error("Could not verify Mercado Pago payment.");
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+    console.error("Mercado Pago payment lookup failed.", {
+      status: response.status,
+      requestId: response.headers.get("x-request-id"),
+      ...getMercadoPagoErrorDetails(errorBody),
+    });
+    throw new Error("Could not verify Mercado Pago payment.");
+  }
   return await response.json() as MercadoPagoPayment;
+}
+
+export async function searchMercadoPagoPayments(
+  accessToken: string,
+  externalReference: string,
+  collectorId: string,
+): Promise<MercadoPagoPayment[]> {
+  const now = new Date();
+  const url = new URL('https://api.mercadopago.com/v1/payments/search');
+  url.searchParams.set('sort', 'date_created');
+  url.searchParams.set('criteria', 'desc');
+  url.searchParams.set('external_reference', externalReference);
+  url.searchParams.set('range', 'date_created');
+  url.searchParams.set(
+    'begin_date',
+    new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString(),
+  );
+  url.searchParams.set('end_date', now.toISOString());
+  url.searchParams.set('collector.id', collectorId);
+  url.searchParams.set('limit', '10');
+  url.searchParams.set('offset', '0');
+
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+    console.error('Mercado Pago payment search failed.', {
+      status: response.status,
+      requestId: response.headers.get('x-request-id'),
+      ...getMercadoPagoErrorDetails(errorBody),
+    });
+    throw new Error('Could not search Mercado Pago payments for the reservation.');
+  }
+
+  const result = await response.json() as { results?: unknown };
+  if (!Array.isArray(result.results)) {
+    throw new Error('Mercado Pago returned an invalid payment search result.');
+  }
+  return result.results as MercadoPagoPayment[];
 }
 
 export async function refundPayment(
@@ -162,6 +236,18 @@ export async function reconcilePayment(
 
   const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, booking.client_slug);
   const payment = await fetchMercadoPagoPayment(accessToken, paymentId);
+  if (
+    booking.payment_method === "pix"
+    && ["rejected", "cancelled"].includes(payment.status)
+  ) {
+    console.error("Mercado Pago rejected the Pix payment.", {
+      status: payment.status,
+      statusDetail: payment.status_detail ?? null,
+      paymentMethodId: payment.payment_method_id,
+      paymentTypeId: payment.payment_type_id ?? null,
+      expiresAt: payment.date_of_expiration ?? null,
+    });
+  }
   const paymentType = payment.payment_type_id === "bank_transfer"
     && payment.payment_method_id === "pix"
     ? "pix"
@@ -192,7 +278,13 @@ export async function reconcilePayment(
     p_external_reference: payment.external_reference,
     p_payment_type: paymentType,
   });
-  if (settleError) throw new Error("Could not update the reservation payment status.");
+  if (settleError) {
+    console.error("Mercado Pago payment status settlement failed.", {
+      code: settleError.code,
+      message: settleError.message.slice(0, 300),
+    });
+    throw new Error("Could not update the reservation payment status.");
+  }
 
   if (payment.status === "approved" && settled) {
     const feeAmount = getMercadoPagoCollectorFeeAmount(payment.fee_details);
@@ -280,6 +372,57 @@ export async function reconcilePayment(
       ? payment.point_of_interaction?.transaction_data?.qr_code_base64 ?? null
       : null,
   };
+}
+
+export async function reconcilePendingCardPayment(
+  admin: SupabaseClient,
+  booking: BookingPayment,
+): Promise<string> {
+  if (booking.payment_status !== "pending" || booking.payment_method !== "credit_card") {
+    return booking.payment_status;
+  }
+
+  if (booking.provider_payment_id) {
+    const result = await reconcilePayment(admin, booking, booking.provider_payment_id);
+    return result.status;
+  }
+
+  const preferenceId = booking.provider_preference_id;
+  if (!preferenceId) return booking.payment_status;
+
+  const { accessToken, mpUserId } = await getMercadoPagoAccessToken(admin, booking.client_slug);
+  const payments = await searchMercadoPagoPayments(accessToken, booking.id, mpUserId);
+  const matchingPayment = findMatchingCardPayment(payments, {
+    bookingId: booking.id,
+    collectorId: mpUserId,
+    preferenceId,
+    amount: Number(booking.payment_amount),
+  });
+  if (!matchingPayment) return booking.payment_status;
+
+  const { error: linkError } = await admin
+    .from("bookings")
+    .update({ provider_payment_id: String(matchingPayment.id) })
+    .eq("id", booking.id)
+    .eq("client_slug", booking.client_slug)
+    .eq("payment_status", "pending")
+    .is("provider_payment_id", null);
+  if (linkError) throw new Error("Could not link the card payment to the reservation.");
+
+  const { data: linkedBooking, error: linkedBookingError } = await admin
+    .from("bookings")
+    .select("id, client_slug, payment_status, payment_method, payment_amount, payment_expires_at, provider_payment_id, provider_preference_id, checkout_token")
+    .eq("id", booking.id)
+    .single();
+  if (linkedBookingError) throw new Error("Could not reload the reservation for this card payment.");
+  if (!linkedBooking.provider_payment_id) return linkedBooking.payment_status;
+
+  const result = await reconcilePayment(
+    admin,
+    linkedBooking as BookingPayment,
+    linkedBooking.provider_payment_id,
+  );
+  return result.status;
 }
 
 export async function verifyMercadoPagoSignature(

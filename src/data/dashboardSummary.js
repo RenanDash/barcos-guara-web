@@ -6,10 +6,51 @@ function amountInCents(amount) {
   return Number.isFinite(value) ? Math.round(value * 100) : null;
 }
 
+export function summarizeMercadoPagoFees(bookings) {
+  return bookings.reduce((summary, booking) => {
+    const reportedAmount = booking.mercadopago_fee_amount;
+    if (reportedAmount !== null && reportedAmount !== undefined) {
+      const reportedCents = amountInCents(reportedAmount);
+      if (reportedCents === null) {
+        if (['pix', 'credit_card'].includes(booking.payment_type)) {
+          summary.unavailableTransactions += 1;
+        }
+      } else {
+        summary.reportedCents += Math.max(reportedCents, 0);
+      }
+      return summary;
+    }
+
+    const rateBasisPoints = booking.payment_method === 'pix' && booking.payment_type === 'pix'
+      ? 99
+      : booking.payment_method === 'credit_card' && booking.payment_type === 'credit_card'
+        ? 498
+        : null;
+    if (rateBasisPoints === null) {
+      if (['pix', 'credit_card'].includes(booking.payment_method)) {
+        summary.unavailableTransactions += 1;
+      }
+      return summary;
+    }
+
+    const paymentCents = amountInCents(booking.payment_amount);
+    if (paymentCents === null || paymentCents < 0) {
+      summary.unavailableTransactions += 1;
+      return summary;
+    }
+
+    summary.estimatedCents += Math.round((paymentCents * rateBasisPoints) / 10000);
+    return summary;
+  }, {
+    estimatedCents: 0,
+    reportedCents: 0,
+    unavailableTransactions: 0,
+  });
+}
+
 export function sumMercadoPagoFeeCents(bookings) {
-  return bookings.reduce((total, booking) => (
-    total + Math.max(amountInCents(booking.mercadopago_fee_amount) ?? 0, 0)
-  ), 0);
+  const summary = summarizeMercadoPagoFees(bookings);
+  return summary.reportedCents + summary.estimatedCents;
 }
 
 export function summarizePaidPayments(bookings) {

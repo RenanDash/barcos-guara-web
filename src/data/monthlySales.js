@@ -1,3 +1,5 @@
+import { summarizeMercadoPagoFees } from './dashboardSummary.js';
+
 const saoPauloDateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
@@ -84,6 +86,7 @@ export function summarizeMonthlySales(bookings, monthKeys) {
     passengers: 0,
     revenueCents: 0,
     passengersWithoutAmount: 0,
+    bookings: [],
   }]));
 
   bookings.forEach((booking) => {
@@ -92,6 +95,7 @@ export function summarizeMonthlySales(bookings, monthKeys) {
     const summary = summaries.get(monthKeyFromTimestamp(booking.payment_confirmed_at));
     if (!summary) return;
 
+    summary.bookings.push(booking);
     const passengers = Number(booking.passengers);
     summary.passengers += passengers;
     if (booking.payment_amount === null) {
@@ -102,8 +106,30 @@ export function summarizeMonthlySales(bookings, monthKeys) {
     summary.revenueCents += Math.round(Number(booking.payment_amount) * 100);
   });
 
-  return [...summaries.values()].map((summary) => ({
-    ...summary,
-    revenue: summary.revenueCents / 100,
-  }));
+  return [...summaries.values()].map(({ bookings: monthBookings, ...summary }) => {
+    const feeSummary = summarizeMercadoPagoFees(monthBookings);
+    const mercadoPagoFeeCents = feeSummary.reportedCents + feeSummary.estimatedCents;
+    return {
+      ...summary,
+      feeReportedCents: feeSummary.reportedCents,
+      feeEstimatedCents: feeSummary.estimatedCents,
+      feeUnavailableTransactions: feeSummary.unavailableTransactions,
+      mercadoPagoFeeCents,
+      revenue: summary.revenueCents / 100,
+    };
+  });
+}
+
+export function summarizeMonthlyProfits(monthlySales, expensesByMonth) {
+  return monthlySales.map((item) => {
+    const expenseCents = expensesByMonth.get(item.month) ?? 0;
+    const feeCents = item.mercadoPagoFeeCents ?? 0;
+    const totalExpenseCents = expenseCents + feeCents;
+    return {
+      ...item,
+      expenseCents,
+      totalExpenseCents,
+      profitCents: item.revenueCents - totalExpenseCents,
+    };
+  });
 }

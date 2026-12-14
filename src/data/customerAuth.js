@@ -84,7 +84,7 @@ export async function getVerifiedCustomerBookings(clientSlug = '') {
   return data;
 }
 
-export async function resumeCustomerPendingPix(bookingId) {
+export async function resumeCustomerPendingPayment(bookingId) {
   const { data, error } = await getCustomerSupabase().functions.invoke('resume-pix-payment', {
     body: { bookingId },
   });

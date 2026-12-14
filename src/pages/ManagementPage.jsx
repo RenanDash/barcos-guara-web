@@ -2207,7 +2207,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           : dialog.mode === 'category'
                             ? 'Gerencie este tipo de viagem, incluindo a imagem exibida ao cliente.'
                             : dialog.mode === 'mercado-pago'
-                            ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente. As taxas variam conforme o meio de pagamento e as condições da conta. O dashboard registra como despesa a tarifa informada pelo Mercado Pago em cada pagamento aprovado; transações anteriores não recebem tarifas retroativas.'
+                            ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente. O dashboard mostra o acumulado das taxas informadas pelo Mercado Pago e estima pagamentos sem tarifa registrada usando 0,99% no Pix e 4,98% no crédito à vista. Parcelamentos e condições da conta podem alterar a tarifa real.'
                               : dialog.mode === 'primary-color'
                                 ? 'Escolha a cor dos botões e destaques na página pública do cliente.'
                                 : dialog.mode === 'whatsapp'
@@ -2795,6 +2795,18 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                               const paidPassengers = trip.bookings
                                 .filter((booking) => booking.paymentStatus === 'paid')
                                 .reduce((total, booking) => total + Number(booking.passageiros), 0);
+                              const tripSummary = [
+                                tripKindLabels[trip.kind] ?? trip.kind,
+                                formatCountLabel(paidPassengers, 'passagem paga', 'passagens pagas'),
+                                formatCountLabel(
+                                  layout.occupiedCount,
+                                  'lugar indisponível',
+                                  'lugares indisponíveis',
+                                ),
+                                layout.capacity === null
+                                  ? 'capacidade não registrada'
+                                  : formatCountLabel(layout.capacity, 'lugar', 'lugares'),
+                              ].join(' · ');
                               const reopenPreview = trip.cancelled && !trip.reopenedTripId
                                 ? getReopenedTripDeparture(trip.date, trip.departure, 1)
                                 : null;
@@ -2803,25 +2815,26 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                 : false;
                               return (
                                 <article className="management-saved-trip" key={trip.key}>
-                                  <strong>
-                                    {trip.route} · {formatTripTime(trip.departure)}
-                                    {trip.boatName ? ` · ${trip.boatName}` : ''}
-                                  </strong>
-                                  {trip.cancelled ? (
+                                  <div className="management-history-trip__header">
+                                    <div className="management-history-trip__identity">
+                                      <strong className="management-history-trip__route">
+                                        {trip.route}
+                                      </strong>
+                                      <div className="management-history-trip__meta">
+                                        <span>{formatTripTime(trip.departure)}</span>
+                                        {trip.boatName && <span>{trip.boatName}</span>}
+                                      </div>
+                                    </div>
+                                    {!trip.cancelled && (
+                                      <SectionHeading
+                                        as="span"
+                                        label="Resumo da viagem"
+                                        info={tripSummary}
+                                      />
+                                    )}
+                                  </div>
+                                  {trip.cancelled && (
                                     <span>Viagem cancelada pela empresa</span>
-                                  ) : (
-                                    <span>
-                                      {tripKindLabels[trip.kind] ?? trip.kind}
-                                      {' · '}{formatCountLabel(paidPassengers, 'passagem paga', 'passagens pagas')}
-                                      {' · '}{formatCountLabel(
-                                        layout.occupiedCount,
-                                        'lugar indisponível',
-                                        'lugares indisponíveis',
-                                      )}
-                                      {' · '}{layout.capacity === null
-                                        ? 'capacidade não registrada'
-                                        : formatCountLabel(layout.capacity, 'lugar', 'lugares')}
-                                    </span>
                                   )}
                                   {trip.reopenedTripId && trip.reopenedDate && trip.reopenedDeparture && (
                                     <span>
@@ -2933,7 +2946,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                   key={`${selectedHistoryTrip.key}-${rowIndex}`}
                                   style={{ gridTemplateColumns: `repeat(${row.length}, minmax(0, 1fr))` }}
                                 >
-                                  {row.map((seat) => {
+                                  {row.map((seat, seatIndex) => {
                                     if (!seat.booking) {
                                       return (
                                         <button
@@ -2963,6 +2976,14 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                       ? seat.booking.nome.trim() || 'Pago · nome não informado'
                                       : paymentStatusLabels[seat.booking.paymentStatus]
                                         ?? seat.booking.paymentStatus;
+                                    const seatNote = String(seat.booking.notes ?? '').trim();
+                                    const commentAlignment = row.length === 1
+                                      ? 'center'
+                                      : seatIndex === 0
+                                        ? 'left'
+                                        : seatIndex === row.length - 1
+                                          ? 'right'
+                                          : 'center';
                                     return (
                                       <div
                                         className={`boat-seat ${paid ? 'boat-seat--paid' : 'boat-seat--held'}`}
@@ -2972,6 +2993,28 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                                       >
                                         <strong>{String(seat.number).padStart(2, '0')}</strong>
                                         <span>{seatName}</span>
+                                        {seatNote && (
+                                          <details
+                                            className={`boat-seat__comment boat-seat__comment--${commentAlignment}`}
+                                            name="boat-seat-comments"
+                                          >
+                                            <summary
+                                              className="boat-seat__comment-trigger"
+                                              aria-label={`Mostrar comentário do cliente no lugar ${String(seat.number).padStart(2, '0')}`}
+                                            >
+                                              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                                <path d="M5 5.75A2.75 2.75 0 0 1 7.75 3h8.5A2.75 2.75 0 0 1 19 5.75v6.5A2.75 2.75 0 0 1 16.25 15H10l-5 4v-13.25Z" />
+                                                <path d="M8 8h8M8 11h5" />
+                                              </svg>
+                                            </summary>
+                                            <div className="boat-seat__comment-popup">
+                                              <div className="boat-seat__comment-content">
+                                                <strong>Comentário do cliente</strong>
+                                                <p>{seatNote}</p>
+                                              </div>
+                                            </div>
+                                          </details>
+                                        )}
                                       </div>
                                     );
                                   })}

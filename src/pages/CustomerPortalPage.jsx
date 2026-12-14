@@ -19,7 +19,7 @@ import {
 import {
   getVerifiedCustomerBookings,
   requestPasswordReset,
-  resumeCustomerPendingPix,
+  resumeCustomerPendingPayment,
   signInCustomer,
   signInCustomerWithGoogle,
   signOutCustomer,
@@ -59,7 +59,7 @@ const paymentStatusFilters = [
   { status: 'not_required', label: 'Sem cobrança' },
 ];
 
-const BOOKING_STATUS_REFRESH_SECONDS = 30;
+const BOOKING_STATUS_REFRESH_SECONDS = 10;
 const managerEmailSuffix = '@manager.barcos-guara.invalid';
 
 function isCustomerCredentialId(value) {
@@ -480,9 +480,125 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
 
     let active = true;
     let refreshInProgress = false;
+    let refreshOnResume = false;
     let secondsRemaining = BOOKING_STATUS_REFRESH_SECONDS;
     setBookingRefreshCountdown(secondsRemaining);
     setBookingRefreshError('');
+
+    const refreshBookings = async () => {
+      if (!active || document.visibilityState === 'hidden') return;
+      if (refreshInProgress) {
+        refreshOnResume = true;
+        return;
+      }
+
+      refreshInProgress = true;
+      setIsRefreshingBookings(true);
+      try {
+        const [customerBookings, customerRequests] = await Promise.all([
+          getVerifiedCustomerBookings(clientSlug),
+          getCustomerCancellationRequests(),
+        ]);
+        if (!active) return;
+
+        const pendingCardBookings = customerBookings.filter(
+          (booking) => booking.payment_status === 'pending'
+            && booking.payment_method === 'credit_card',
+        );
+        const cardStatusResults = await Promise.allSettled(
+          pendingCardBookings.map(async (booking) => ({
+            bookingId: booking.id,
+            status: (await resumeCustomerPendingPayment(booking.id)).status,
+          })),
+        );
+        if (!active) return;
+
+        const cardStatuses = new Map();
+        const cardStatusErrors = [];
+        cardStatusResults.forEach((result) => {
+          if (result.status === 'fulfilled') {
+            cardStatuses.set(result.value.bookingId, result.value.status);
+          } else {
+            cardStatusErrors.push(
+              result.reason instanceof Error
+                ? result.reason.message
+                : 'Não foi possível atualizar um pagamento pendente.',
+            );
+          }
+        });
+
+        const refreshedBookings = customerBookings.map((booking) => (
+          cardStatuses.has(booking.id)
+            ? { ...booking, payment_status: cardStatuses.get(booking.id) }
+            : booking
+        ));
+        setBookings(refreshedBookings);
+        setCancellationRequests(customerRequests);
+        setBookingRefreshError(cardStatusErrors[0] ?? '');
+
+        const currentBooking = refreshedBookings.find(
+          (booking) => booking.id === pendingPixBookingId,
+        );
+        if (
+          hasOpenPendingPix
+          && currentBooking?.payment_status === 'pending'
+          && currentBooking.payment_method === 'pix'
+        ) {
+          const payment = await resumeCustomerPendingPayment(pendingPixBookingId);
+          if (!active) return;
+          if (payment.status === 'pending') {
+            setPendingPix(payment);
+          } else {
+            setBookings((currentBookings) => currentBookings.map((booking) => (
+              booking.id === pendingPixBookingId
+                ? { ...booking, payment_status: payment.status }
+                : booking
+            )));
+            setPendingPixBookingId('');
+            setPendingPix(null);
+            setPendingPixError('');
+            setCopiedPendingPix(false);
+          }
+        } else if (pendingPixBookingId && currentBooking?.payment_status !== 'pending') {
+          setPendingPixBookingId('');
+          setPendingPix(null);
+          setPendingPixError('');
+          setCopiedPendingPix(false);
+        }
+
+        const pendingAutomaticRefunds = customerRequests.filter(
+          (request) => request.status === 'refund_pending' && request.payment_mode === 'automatic',
+        );
+        if (pendingAutomaticRefunds.length > 0) {
+          await Promise.all(pendingAutomaticRefunds.map(
+            (request) => resumeBookingCancellation(request.id),
+          ));
+          if (!active) return;
+          setCancellationRequests(await getCustomerCancellationRequests());
+        }
+      } catch (refreshError) {
+        if (active) {
+          setBookingRefreshError(
+            refreshError instanceof Error
+              ? refreshError.message
+              : 'Não foi possível atualizar as passagens.',
+          );
+        }
+      } finally {
+        if (active) {
+          refreshInProgress = false;
+          secondsRemaining = BOOKING_STATUS_REFRESH_SECONDS;
+          setBookingRefreshCountdown(secondsRemaining);
+          setIsRefreshingBookings(false);
+          if (refreshOnResume && document.visibilityState === 'visible') {
+            refreshOnResume = false;
+            secondsRemaining = 0;
+            setBookingRefreshCountdown(secondsRemaining);
+            refreshBookings();
+          }
+        }
+      }
+    };
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState === 'hidden' || refreshInProgress) return;
@@ -490,74 +606,17 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
       setBookingRefreshCountdown(secondsRemaining);
       if (secondsRemaining > 0) return;
 
-      refreshInProgress = true;
-      setIsRefreshingBookings(true);
-      Promise.all([
-        getVerifiedCustomerBookings(clientSlug),
-        getCustomerCancellationRequests(),
-      ])
-        .then(async ([customerBookings, customerRequests]) => {
-          if (!active) return;
-          setBookings(customerBookings);
-          setCancellationRequests(customerRequests);
-          setBookingRefreshError('');
-
-          const currentBooking = customerBookings.find(
-            (booking) => booking.id === pendingPixBookingId,
-          );
-          if (
-            hasOpenPendingPix
-            && currentBooking?.payment_status === 'pending'
-            && currentBooking.payment_method === 'pix'
-          ) {
-            const payment = await resumeCustomerPendingPix(pendingPixBookingId);
-            if (!active) return;
-            if (payment.status === 'pending') {
-              setPendingPix(payment);
-            } else {
-              setBookings((currentBookings) => currentBookings.map((booking) => (
-                booking.id === pendingPixBookingId
-                  ? { ...booking, payment_status: payment.status }
-                  : booking
-              )));
-              setPendingPixBookingId('');
-              setPendingPix(null);
-              setPendingPixError('');
-              setCopiedPendingPix(false);
-            }
-          } else if (pendingPixBookingId && currentBooking?.payment_status !== 'pending') {
-            setPendingPixBookingId('');
-            setPendingPix(null);
-            setPendingPixError('');
-            setCopiedPendingPix(false);
-          }
-
-          const pendingAutomaticRefunds = customerRequests.filter(
-            (request) => request.status === 'refund_pending' && request.payment_mode === 'automatic',
-          );
-          if (pendingAutomaticRefunds.length > 0) {
-            await Promise.all(pendingAutomaticRefunds.map(
-              (request) => resumeBookingCancellation(request.id),
-            ));
-            if (!active) return;
-            setCancellationRequests(await getCustomerCancellationRequests());
-          }
-        })
-        .catch((refreshError) => {
-          if (active) setBookingRefreshError(refreshError.message);
-        })
-        .finally(() => {
-          if (!active) return;
-          refreshInProgress = false;
-          secondsRemaining = BOOKING_STATUS_REFRESH_SECONDS;
-          setBookingRefreshCountdown(secondsRemaining);
-          setIsRefreshingBookings(false);
-        });
+      refreshBookings();
     }, 1000);
     const handleVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
       secondsRemaining = 0;
       setBookingRefreshCountdown(secondsRemaining);
+      if (refreshInProgress) {
+        refreshOnResume = true;
+        return;
+      }
+      refreshBookings();
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
@@ -573,6 +632,7 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
     isPasswordRecovery,
     loading,
     pendingPixBookingId,
+    clientSlug,
     user,
   ]);
 
