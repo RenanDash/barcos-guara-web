@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
+    "emails:generate": "node scripts/generate-auth-email-templates.js",
     "images:compress-existing": "node scripts/compress-trip-images.js --apply",
     "images:compress-existing:preview": "node scripts/compress-trip-images.js",
     "deploy-teste": "npm run build && firebase deploy --only hosting:staging",

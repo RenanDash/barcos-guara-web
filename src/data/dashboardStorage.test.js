@@ -7,9 +7,28 @@ import {
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
   summarizeUpcomingTrips,
+  getAvailableMercadoPagoFeeSummary,
   sumMercadoPagoFeeCents,
   summarizeMercadoPagoFees,
 } from './dashboardSummary.js';
+
+test('keeps failed or pending fee history unavailable instead of dereferencing a null summary', () => {
+  assert.equal(getAvailableMercadoPagoFeeSummary({
+    loading: false,
+    error: '',
+    summary: null,
+  }), null);
+  assert.equal(getAvailableMercadoPagoFeeSummary({
+    loading: false,
+    error: 'request failed',
+    summary: null,
+  }), null);
+  assert.equal(getAvailableMercadoPagoFeeSummary({
+    loading: true,
+    error: '',
+    summary: { reportedCents: 0, estimatedCents: 0 },
+  }), null);
+});
 
 test('sums reported Mercado Pago fees and ignores missing or invalid values', () => {
   assert.equal(sumMercadoPagoFeeCents([

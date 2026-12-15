@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Confirme seu novo e-mail
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Foi solicitada a alteração do e-mail da sua conta para {{ .NewEmail }}.
+
+Confirmar novo e-mail: {{ .ConfirmationURL }}
+
+Se você não solicitou esta alteração, não confirme o link.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.

@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Confirme que é você
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Use o código abaixo para confirmar sua identidade.
+
+Código de verificação: {{ .Token }}
+
+Não compartilhe este código. Se você não iniciou esta ação, ignore esta mensagem.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.

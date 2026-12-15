@@ -129,6 +129,33 @@ configurado aqui não fornece esse fluxo nativamente. O gerenciador de senhas do
 navegador ou sistema pode oferecer biometria para preencher uma senha salva,
 mas isso não é uma passkey do site.
 
+## E-mails de autenticação
+
+Os e-mails de confirmação, convite, recuperação de senha, link de acesso,
+alteração de e-mail e verificação de identidade usam templates em português com
+a identidade visual do Táxi Náutico. Para regenerar os arquivos HTML configurados
+no Supabase local e seus acompanhamentos em texto simples, execute:
+
+```sh
+npm run emails:generate
+```
+
+Os arquivos ficam em `supabase/templates/auth/`; o `supabase/config.toml` aponta
+para os HTML. Para conferir os envios sem usar clientes reais, execute o Supabase
+localmente e veja as mensagens no painel local de captura de e-mails.
+
+Essa configuração local não altera os templates do projeto hospedado. Para
+atualizar os e-mails enviados pelo site de teste ou produção, configure o assunto
+e cole o HTML correspondente em **Supabase → Authentication → Email Templates**
+para cada tipo de mensagem. Os templates em texto simples são gerados para
+referência, mas os templates nativos do Supabase configuram apenas o conteúdo
+HTML; não habilitamos um hook ou provedor de envio alternativo.
+
+O repositório não contém um remetente de e-mails transacionais para viagens,
+pagamentos ou notificações administrativas. Criar esses envios exigiria novos
+gatilhos e lógica de entrega, fora do escopo de apenas reformular os e-mails
+existentes.
+
 ## Pagamentos via Pix e cartão com Mercado Pago
 
 O cliente pode pagar por Pix ou cartão (crédito ou débito) no Checkout Pro
@@ -209,3 +236,58 @@ Para preencher a data automaticamente nos próximos pagamentos, aplique a migrat
 Cada pagamento Pix pendente expira em até 5 minutos; pagamentos com cartão
 mantêm o prazo de 15 minutos. Se não houver aprovação até o vencimento, a
 reserva expira e a vaga volta a ficar disponível.
+
+## Painel administrativo MASTER
+
+O MASTER usa o login administrativo em `/login` e o mesmo Supabase do restante
+do sistema. Não existe cadastro público MASTER. O backend valida a identidade
+contra o secret `MASTER_ADMIN_EMAIL`, exige e-mail confirmado e executa as
+consultas globais somente na Edge Function `master-admin`; a chave service role
+nunca deve ser exposta ao navegador.
+
+Antes de habilitar o painel:
+
+1. Confirme que o usuário MASTER foi criado e teve o e-mail confirmado em
+   **Supabase → Authentication → Users**. Configure o e-mail autorizado como
+   secret da Edge Function; não o inclua em variáveis `VITE_`:
+
+   ```sh
+   supabase secrets set MASTER_ADMIN_EMAIL=admin@example.com
+   supabase secrets set MASTER_ADMIN_REQUIRE_MFA=true
+   ```
+
+   Substitua o exemplo pelo endereço aprovado. Para exigir MFA, habilite TOTP
+   na conta MASTER e mantenha `MASTER_ADMIN_REQUIRE_MFA=true`. O primeiro acesso
+   solicitará a configuração/verificação do autenticador.
+2. Aplique
+   [`supabase/migrations/20261214120000_master_admin.sql`](./supabase/migrations/20261214120000_master_admin.sql)
+   ao mesmo projeto Supabase usado pelo site. A migração cria o registro de
+   auditoria e políticas/guardas para impedir operações nas empresas suspensas.
+3. Implante a função:
+
+   ```sh
+   supabase functions deploy master-admin
+   ```
+
+   A função usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` do ambiente
+   Supabase. Ela valida o bearer token com Auth em cada chamada; mantenha
+   `verify_jwt = false` conforme `supabase/config.toml`.
+4. Para login Google, habilite Google em **Authentication → Sign In / Providers**,
+   configure as credenciais OAuth e permita `/login` na lista de URLs de
+   redirecionamento do Supabase. O e-mail Google precisa corresponder à conta
+   autorizada; o login por senha continua disponível.
+
+O painel lê `clients`, `companies`, `manager_profiles`, `bookings`,
+`booking_cancellations`, `manager_trip_cancellations`, `expenses` e usuários do
+Supabase Auth. O responsável de uma nova empresa recebe um convite de e-mail
+do Supabase; nenhuma senha é criada ou armazenada pelo MASTER. A data de
+cadastro da empresa é aproximada pela criação da conta responsável, pois o
+schema atual de `companies` não possui `created_at`.
+
+O schema registra reservas e saídas relacionadas, não um ciclo operacional com
+status de viagem ou motorista. Por isso, o painel informa saídas com reservas e
+cancelamentos registrados, mas não inventa viagens “em andamento” ou motoristas.
+O lucro só é apresentado quando existem despesas e os dados de taxas de
+pagamento necessários; faturamento bruto e reembolsos são mostrados
+separadamente. Suspender uma empresa também restringe acesso e novas operações
+no banco; o fluxo de cancelamento de reservas continua disponível.

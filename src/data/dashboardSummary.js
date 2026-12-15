@@ -48,6 +48,11 @@ export function summarizeMercadoPagoFees(bookings) {
   });
 }
 
+export function getAvailableMercadoPagoFeeSummary(state) {
+  if (state.loading || state.error || !state.summary) return null;
+  return state.summary;
+}
+
 export function sumMercadoPagoFeeCents(bookings) {
   const summary = summarizeMercadoPagoFees(bookings);
   return summary.reportedCents + summary.estimatedCents;

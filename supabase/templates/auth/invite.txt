@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Sua empresa está convidada
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Você recebeu um convite para criar seu acesso à plataforma Táxi Náutico.
+
+Aceitar convite: {{ .ConfirmationURL }}
+
+Se você não esperava este convite, pode ignorar esta mensagem.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.

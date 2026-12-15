@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Redefina sua senha
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Recebemos uma solicitação para redefinir a senha da sua conta.
+
+Redefinir senha: {{ .ConfirmationURL }}
+
+Se você não solicitou a redefinição, ignore este e-mail. Sua senha atual não será alterada.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.

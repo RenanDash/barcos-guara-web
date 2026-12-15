@@ -29,5 +29,20 @@ export async function requireManager(
   if (error) throw new Error("Could not verify manager profile.");
   if (!profile) throw new Error("MANAGER_PROFILE_REQUIRED");
 
+  const [{ data: client, error: clientError }, { data: company, error: companyError }] =
+    await Promise.all([
+      admin.from("clients").select("data").eq("slug", profile.client_slug).maybeSingle(),
+      admin.from("companies").select("data").eq("client_slug", profile.client_slug).maybeSingle(),
+    ]);
+  if (clientError || companyError) throw new Error("Could not verify company status.");
+  const clientStatus = String(client?.data?.status ?? "active").toLowerCase();
+  const companyStatus = String(company?.data?.situacao ?? "ativa").toLowerCase();
+  if (
+    ["suspended", "inactive", "disabled"].includes(clientStatus)
+    || ["suspensa", "suspended", "inativa", "inactive", "disabled"].includes(companyStatus)
+  ) {
+    throw new Error("MANAGER_PROFILE_REQUIRED");
+  }
+
   return { user, clientSlug: profile.client_slug, admin };
 }

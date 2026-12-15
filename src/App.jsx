@@ -11,6 +11,7 @@ import ClientPage from './pages/ClientPage';
 import LoginPage from './pages/LoginPage';
 import ManagementPage from './pages/ManagementPage';
 import DashboardPage from './pages/DashboardPage';
+import MasterAdminPage from './pages/MasterAdminPage';
 import HomePage from './pages/HomePage';
 import CustomerPortalPage from './pages/CustomerPortalPage';
 import LoadingScreen from './components/LoadingScreen';
@@ -138,7 +139,7 @@ function App() {
   }, []);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <CustomerNavigationScrollReset />
       <Routes>
         <Route
@@ -181,6 +182,7 @@ function App() {
           )}
         />
         <Route path="/gerenciamento/dashboard" element={<DashboardRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} />} />
+        <Route path="/gerenciamento/master" element={<MasterAdminPage />} />
         <Route path="/:clientSlug" element={<ClientRoute clients={clientsState.clients} loading={clientsState.loading} loadingError={clientsState.error} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

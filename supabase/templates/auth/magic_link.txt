@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Acesse sua conta
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Use o link abaixo para entrar no Táxi Náutico. Ele é individual e pode ser usado uma única vez.
+
+Acessar minha conta: {{ .ConfirmationURL }}
+
+Se você não solicitou este acesso, ignore esta mensagem.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.

@@ -1,0 +1,15 @@
+TÁXI NÁUTICO
+
+Seu acesso começa aqui
+
+{{ if .Data.full_name }}Olá, {{ .Data.full_name }}.{{ else }}Olá.{{ end }} Para concluir seu cadastro, confirme seu endereço de e-mail.
+
+Confirmar e-mail: {{ .ConfirmationURL }}
+
+Se você não criou uma conta no Táxi Náutico, pode ignorar esta mensagem.
+
+Acesse a plataforma: https://www.taxinautico.com.br
+
+Este é um e-mail automático relacionado à sua conta.
+
+© Táxi Náutico. Todos os direitos reservados.
