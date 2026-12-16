@@ -107,14 +107,6 @@ export async function updateManagerPassword(currentPassword, newPassword) {
   throwOnError(updateError);
 }
 
-export async function signInManagerWithGoogle() {
-  const { error } = await getSupabase().auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: `${window.location.origin}/login` },
-  });
-  throwOnError(error);
-}
-
 export async function linkManagerGoogleIdentity() {
   const { error } = await getSupabase().auth.linkIdentity({
     provider: 'google',

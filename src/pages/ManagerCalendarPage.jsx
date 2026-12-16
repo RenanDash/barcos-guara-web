@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import LoadingScreen from '../components/LoadingScreen';
 import ManagementError from '../components/ManagementError';
+import ManagerTopBar from '../components/ManagerTopBar';
 import ManagerSidebar from '../components/ManagerSidebar';
 import SectionHeading from '../components/SectionHeading';
 import { getBookings, getManagerCancelledTrips } from '../data/bookingStorage';
@@ -331,6 +332,7 @@ function ManagerCalendarPage({ client, onLogout }) {
   if (calendarState.loading) {
     return (
       <div className="manager-app-shell">
+        <ManagerTopBar client={client} onLogout={handleLogout} />
         <div className="manager-shell">
           <ManagerSidebar client={client} activeSection="calendar" onLogout={handleLogout} />
           <main className="manager-content">
@@ -344,6 +346,7 @@ function ManagerCalendarPage({ client, onLogout }) {
 
   return (
     <div className="manager-app-shell">
+      <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell">
         <ManagerSidebar client={client} activeSection="calendar" onLogout={handleLogout} />
         <main className="manager-content manager-calendar-page">

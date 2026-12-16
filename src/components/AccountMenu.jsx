@@ -1,6 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
-function AccountMenu({ name, onSignOut, onClose, wide = false, closeOnAction = false, children }) {
+function AccountMenu({
+  name,
+  onSignOut,
+  onClose,
+  wide = false,
+  closeOnAction = false,
+  signOutLabel = 'Sair',
+  children,
+}) {
   const menuRef = useRef(null);
   const buttonRef = useRef(null);
   const menuId = useId();
@@ -79,7 +87,7 @@ function AccountMenu({ name, onSignOut, onClose, wide = false, closeOnAction = f
               onSignOut();
             }}
           >
-            Sair
+            {signOutLabel}
           </button>
         </div>
       )}

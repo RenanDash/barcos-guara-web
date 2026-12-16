@@ -1,12 +1,12 @@
 const passwordFlowTypes = new Set(['invite', 'recovery']);
 
-export function isPasswordRecoveryLocation(search = '', hash = '', isMasterOAuthPending = false) {
+export function isPasswordRecoveryLocation(search = '', hash = '') {
   const searchParams = new URLSearchParams(search);
   const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
   return passwordFlowTypes.has(searchParams.get('type'))
     || passwordFlowTypes.has(hashParams.get('type'))
     || searchParams.get('password_reset') === '1'
-    || (searchParams.has('code') && !isMasterOAuthPending);
+    || searchParams.has('code');
 }
 
 export function getPasswordRecoveryRedirectUrl(origin) {

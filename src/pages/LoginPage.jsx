@@ -16,13 +16,10 @@ import {
   getManagerSlug,
   importLocalData,
   signInManager,
-  signInManagerWithGoogle,
   signOutManager,
 } from '../data/supabaseData';
 import { getMasterAuthorization } from '../data/masterAdmin';
 import { formatSupabaseError, getSupabase } from '../data/supabase';
-
-const MASTER_OAUTH_PENDING_KEY = 'barcos-guara-master-oauth-pending';
 
 function LoginPage({ clients, managerSlug, onLogin }) {
   const navigate = useNavigate();
@@ -35,7 +32,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
   const [isRecovery, setIsRecovery] = useState(() => isPasswordRecoveryLocation(
     window.location.search,
     window.location.hash,
-    sessionStorage.getItem(MASTER_OAUTH_PENDING_KEY) === 'true',
   ));
   const [mfaPrompt, setMfaPrompt] = useState(null);
   const [mfaCode, setMfaCode] = useState('');
@@ -60,7 +56,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
 
     const { data: factor, error: enrollError } = await supabase.auth.mfa.enroll({
       factorType: 'totp',
-      friendlyName: 'Táxi Náutico MASTER',
+      friendlyName: 'Táxi Náutico Gerencial',
     });
     if (enrollError) throw new Error(formatSupabaseError(enrollError));
     setMfaPrompt({
@@ -102,29 +98,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'PASSWORD_RECOVERY') setIsRecovery(true);
     });
-
-    const isOAuthPending = sessionStorage.getItem(MASTER_OAUTH_PENDING_KEY) === 'true';
-    if (isOAuthPending) {
-      let active = true;
-      setLoading(true);
-      (async () => {
-        try {
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-          if (sessionError) throw new Error(formatSupabaseError(sessionError));
-          if (!session) return;
-          await finishAuthenticatedLogin();
-        } catch (callbackError) {
-          if (active) setError(callbackError.message);
-        } finally {
-          sessionStorage.removeItem(MASTER_OAUTH_PENDING_KEY);
-          if (active) setLoading(false);
-        }
-      })();
-      return () => {
-        active = false;
-        subscription.unsubscribe();
-      };
-    }
 
     if (!isRecovery && !managerSlug) {
       let active = true;
@@ -233,20 +206,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setError('');
-    setNotice('');
-    setLoading(true);
-    sessionStorage.setItem(MASTER_OAUTH_PENDING_KEY, 'true');
-    try {
-      await signInManagerWithGoogle();
-    } catch (loginError) {
-      sessionStorage.removeItem(MASTER_OAUTH_PENDING_KEY);
-      setError(loginError.message);
-      setLoading(false);
-    }
-  };
-
   const handlePasswordReset = async () => {
     setError('');
     setNotice('');
@@ -306,13 +265,9 @@ function LoginPage({ clients, managerSlug, onLogin }) {
       <main className="container management-page">
         <section className="management-card login-card">
           <div className="section-head">
-          <SectionHeading
-            as="h1"
-            label="Acesso administrativo"
-            info="Entre como gerente ou use a conta MASTER autorizada no backend."
-          >
-            Acesso administrativo
-          </SectionHeading>
+            <SectionHeading as="h1" label="Acesso Gerencial">
+              Acesso Gerencial
+            </SectionHeading>
           </div>
 
           {isRecovery ? (
@@ -365,7 +320,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
           ) : (
             <form className="management-form" onSubmit={handleSubmit}>
               <label>
-                Usuário ou e-mail
+                Usuário
                 <input
                   name="managerUsername"
                   autoComplete="username"
@@ -392,14 +347,6 @@ function LoginPage({ clients, managerSlug, onLogin }) {
 
               <button className="button button--primary" type="submit" disabled={loading}>
                 {loading ? 'Conectando...' : 'Entrar'}
-              </button>
-              <button
-                className="button button--secondary"
-                type="button"
-                disabled={loading}
-                onClick={handleGoogleLogin}
-              >
-                Continuar com Google
               </button>
               <button
                 className="login-card__recovery"

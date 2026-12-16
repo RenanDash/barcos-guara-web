@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
+import ManagerTopBar from '../components/ManagerTopBar';
 import ManagerSidebar from '../components/ManagerSidebar';
 import SectionHeading from '../components/SectionHeading';
 import {
@@ -1065,6 +1066,7 @@ function DashboardPage({ client, onLogout }) {
 
   return (
     <div className="app-shell manager-app-shell">
+      <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell manager-shell--dashboard">
           <ManagerSidebar client={client} onLogout={handleLogout} />
           <main className="container reports-page dashboard-page manager-content">
@@ -1493,7 +1495,7 @@ function DashboardPage({ client, onLogout }) {
         </main>
       </div>
 
-      <BrandFooter />
+      <BrandFooter above="management" />
     </div>
   );
 }

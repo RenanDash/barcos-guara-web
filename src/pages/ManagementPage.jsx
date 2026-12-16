@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
 import CancellationManagement from '../components/CancellationManagement';
 import ManagementError from '../components/ManagementError';
 import LoadingScreen from '../components/LoadingScreen';
+import ManagerTopBar from '../components/ManagerTopBar';
 import PromotionManagement from '../components/PromotionManagement';
-import ManagerSidebar from '../components/ManagerSidebar';
+import ManagerSidebar, { ManagerMoreContent } from '../components/ManagerSidebar';
 import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
@@ -41,7 +41,6 @@ import {
   saveManagerPrimaryColor,
   saveManagerWhatsAppNumber,
   signOutManager,
-  updateManagerPassword,
 } from '../data/supabaseData';
 import {
   DEFAULT_PRIMARY_COLOR,
@@ -593,174 +592,6 @@ function ConnectionStatus({ connected }) {
   );
 }
 
-function ManagementTopBar({ client, onLogout, profileRequested }) {
-  const passwordDialogRef = useRef(null);
-  const [isPasswordChangeOpen, setIsPasswordChangeOpen] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-  const [isSavingPassword, setIsSavingPassword] = useState(false);
-
-  useEffect(() => {
-    const dialog = passwordDialogRef.current;
-    if (!dialog) return;
-
-    if (isPasswordChangeOpen && !dialog.open) dialog.showModal();
-    if (!isPasswordChangeOpen && dialog.open) dialog.close();
-  }, [isPasswordChangeOpen]);
-
-  useEffect(() => {
-    if (profileRequested > 0) {
-      setPasswordError('');
-      setIsPasswordChangeOpen(true);
-    }
-  }, [profileRequested]);
-
-  const closePasswordForm = () => {
-    setIsPasswordChangeOpen(false);
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setPasswordError('');
-  };
-
-  const changePassword = async (event) => {
-    event.preventDefault();
-    setPasswordError('');
-    if (newPassword !== confirmPassword) {
-      setPasswordError('As senhas não coincidem.');
-      return;
-    }
-
-    setIsSavingPassword(true);
-    try {
-      await updateManagerPassword(currentPassword, newPassword);
-      closePasswordForm();
-    } catch (changeError) {
-      setPasswordError(changeError.message);
-    } finally {
-      setIsSavingPassword(false);
-    }
-  };
-
-  return (
-    <>
-      <header className="topbar">
-        <div className="container topbar__inner management-topbar__inner">
-          <Link className="brand" to="/">
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-          </Link>
-          <nav className="nav management-nav" aria-label="Navegação do gerente">
-            <Link className="management-nav__dashboard" to="/gerenciamento/dashboard">
-              Dashboard
-            </Link>
-            <AccountMenu
-              name={client.name}
-              onSignOut={onLogout}
-              closeOnAction
-            >
-              <button
-                className="account-menu__action"
-                type="button"
-                aria-haspopup="dialog"
-                aria-controls="manager-password-change-dialog"
-                onClick={() => {
-                  setPasswordError('');
-                  setIsPasswordChangeOpen(true);
-                }}
-              >
-                Alterar senha
-              </button>
-            </AccountMenu>
-          </nav>
-        </div>
-      </header>
-
-      <dialog
-        className="booking-dialog booking-dialog--closable manager-password-dialog"
-        id="manager-password-change-dialog"
-        ref={passwordDialogRef}
-        aria-labelledby="manager-password-change-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          closePasswordForm();
-        }}
-        onClose={closePasswordForm}
-      >
-        <div className="management-dialog__header">
-          <div className="section-head">
-            <h2 id="manager-password-change-title">Alterar senha</h2>
-          </div>
-          <button
-            className="booking-dialog__close"
-            type="button"
-            aria-label="Fechar diálogo de alteração de senha"
-            onClick={closePasswordForm}
-          >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="m6 6 12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </div>
-
-        <form
-          className="manager-password-dialog__form"
-          onSubmit={changePassword}
-        >
-          <label>
-            Senha atual
-            <input
-              type="password"
-              name="managerCurrentPassword"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Nova senha
-            <input
-              type="password"
-              name="managerNewPassword"
-              autoComplete="new-password"
-              minLength={8}
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-            />
-          </label>
-          <label>
-            Confirmar nova senha
-            <input
-              type="password"
-              name="managerConfirmPassword"
-              autoComplete="new-password"
-              minLength={8}
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              required
-            />
-          </label>
-          {passwordError && <ManagementError message={passwordError} />}
-          <button
-            className="button button--primary manager-password-dialog__save"
-            type="submit"
-            disabled={isSavingPassword}
-          >
-            {isSavingPassword ? 'Salvando...' : 'Salvar senha'}
-          </button>
-          <p className="manager-password-dialog__hint">
-            Se esquecer a senha, solicite uma redefinição ao responsável pelo gerenciamento.
-          </p>
-        </form>
-      </dialog>
-    </>
-  );
-}
-
 function ManagementRegistrationInfo({ label, children }) {
   return (
     <details className="management-registration-info">
@@ -908,6 +739,8 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMorePage = searchParams.get('section') === 'more';
+  const isSettingsPage = searchParams.get('section') === 'settings';
   const dialogRef = useRef(null);
   const bookingHistoryRef = useRef({ id: '', depth: -1 });
   const typeImageInputRefs = useRef({});
@@ -1088,6 +921,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   useEffect(() => {
     const section = searchParams.get('section');
     if (!section) return;
+    if (section === 'more' || section === 'settings') return;
 
     setSearchParams({}, { replace: true, state: location.state });
 
@@ -1618,11 +1452,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   if (state.loading) {
     return (
       <div className="app-shell manager-app-shell">
-        <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
+        <ManagerTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
         <div className="manager-shell manager-shell--operations">
           <ManagerSidebar
             client={client}
-            activeSection="settings"
+            activeSection={isSettingsPage ? 'settings' : ''}
             onLogout={handleLogout}
             onProfile={openManagerProfile}
           />
@@ -1638,11 +1472,11 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   if (!state.config) {
     return (
       <div className="app-shell manager-app-shell">
-        <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
+        <ManagerTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
         <div className="manager-shell manager-shell--operations">
           <ManagerSidebar
             client={client}
-            activeSection="settings"
+            activeSection={isSettingsPage ? 'settings' : ''}
             onLogout={handleLogout}
             onProfile={openManagerProfile}
           />
@@ -1932,21 +1766,24 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         : !hasRegisteredTripType
           ? 'Tipo de viagem não cadastrado'
           : 'Cadastrado';
-  const activeManagerSection = dialog?.mode === 'bookings'
-    ? (historyMode === 'name' ? 'search' : 'trips')
-    : dialog?.mode === 'cancellation'
-      ? 'cancellations'
-      : dialog?.mode === 'promotions'
-        ? 'promotions'
-        : dialog?.mode === 'whatsapp'
-          ? 'whatsapp'
-          : dialog
-            ? 'settings'
-            : '';
+  let activeManagerSection = isSettingsPage ? 'settings' : '';
+  if (dialog?.mode === 'bookings') {
+    activeManagerSection = historyMode === 'name' ? 'search' : 'trips';
+  } else if (dialog?.mode === 'cancellation') {
+    activeManagerSection = 'cancellations';
+  } else if (dialog?.mode === 'promotions' || dialog?.mode === 'whatsapp') {
+    activeManagerSection = dialog.mode;
+  } else if (dialog?.mode === 'registration' || dialog?.mode === 'mercado-pago') {
+    activeManagerSection = dialog.mode;
+  } else if (dialog?.mode === 'primary-color') {
+    activeManagerSection = 'primary-color';
+  } else if (dialog) {
+    activeManagerSection = 'settings';
+  }
 
   return (
     <div className="app-shell manager-app-shell">
-      <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
+      <ManagerTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
 
       <div className="manager-shell manager-shell--operations">
         <ManagerSidebar
@@ -1956,105 +1793,132 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           onProfile={openManagerProfile}
         />
         <main className="container management-page manager-content">
-        <section className="management-settings-grid" aria-label="Configurações e visualização">
-          <button
-            className="management-shortcut"
-            type="button"
-            onClick={openRegistrationPage}
-          >
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <rect x="5" y="4" width="14" height="17" rx="2" />
-                <path d="M9 4.5V3h6v1.5M8.5 9h7M8.5 13h7M8.5 17h4" />
-              </svg>
-            </span>
-            <span className="management-shortcut__title">Cadastro</span>
-            {registrationStatus && (
-              <span
-                className={`management-settings-status ${
-                  registrationStatus === 'Cadastrado'
-                    ? 'management-settings-status--connected'
-                    : 'management-settings-status--disconnected'
-                }`}
+        {isSettingsPage ? (
+          <section className="manager-more-page" aria-labelledby="manager-settings-title">
+            <header className="manager-more-page__header">
+              <span className="dashboard-eyebrow">GERENCIAMENTO</span>
+              <h1 id="manager-settings-title">Configurações</h1>
+              <p>Gerencie cadastro, pagamentos, aparência, promoções e reembolsos.</p>
+            </header>
+            <div className="management-settings-grid" aria-label="Itens de configuração">
+              <button
+                className="management-shortcut"
+                type="button"
+                onClick={openRegistrationPage}
               >
-                {registrationStatus === 'Cadastrado' && (
-                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="m5 12 4 4L19 6" />
+                <span className="management-shortcut__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <rect x="5" y="4" width="14" height="17" rx="2" />
+                    <path d="M9 4.5V3h6v1.5M8.5 9h7M8.5 13h7M8.5 17h4" />
                   </svg>
+                </span>
+                <span className="management-shortcut__title">Cadastro</span>
+                {registrationStatus && (
+                  <span
+                    className={`management-settings-status ${
+                      registrationStatus === 'Cadastrado'
+                        ? 'management-settings-status--connected'
+                        : 'management-settings-status--disconnected'
+                    }`}
+                  >
+                    {registrationStatus === 'Cadastrado' && (
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="m5 12 4 4L19 6" />
+                      </svg>
+                    )}
+                    {registrationStatus}
+                  </span>
                 )}
-                {registrationStatus}
-              </span>
-            )}
-          </button>
+              </button>
+              <button
+                className="management-shortcut"
+                type="button"
+                onClick={() => openSettingsDialog('mercado-pago')}
+              >
+                <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
+                  <img src={mercadoPagoIcon} alt="" />
+                </span>
+                <span className="management-shortcut__title">Mercado Pago</span>
+                {mercadoPagoState.loading ? (
+                  <span>Verificando...</span>
+                ) : mercadoPagoState.error ? (
+                  <span>Não foi possível verificar</span>
+                ) : (
+                  <ConnectionStatus connected={mercadoPagoState.connected} />
+                )}
+              </button>
+              <button
+                className="management-shortcut"
+                type="button"
+                onClick={() => openSettingsDialog('primary-color')}
+              >
+                <span className="management-shortcut__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="8" fill={primaryColor} />
+                  </svg>
+                </span>
+                <span className="management-shortcut__title">Cor</span>
+                <span>{primaryColor.toUpperCase()}</span>
+              </button>
+              <button
+                className="management-shortcut"
+                type="button"
+                onClick={() => openSettingsDialog('whatsapp')}
+              >
+                <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
+                  <img src={whatsappIcon} alt="" />
+                </span>
+                <span className="management-shortcut__title">WhatsApp</span>
+                <ConnectionStatus connected={isWhatsAppConnected} />
+              </button>
+              <button
+                className="management-shortcut"
+                type="button"
+                onClick={() => openSettingsDialog('promotions')}
+              >
+                <span className="management-shortcut__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M3 8V4h4l13 13-4 4L3 8Z" />
+                    <circle cx="6.5" cy="6.5" r=".7" />
+                  </svg>
+                </span>
+                <span className="management-shortcut__title">Promoções e cupons</span>
+                <span>Gerenciar descontos</span>
+              </button>
+              <button
+                className="management-shortcut management-shortcut--danger"
+                type="button"
+                onClick={() => openSettingsDialog('cancellation')}
+              >
+                <span className="management-shortcut__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" />
+                    <path d="M4 4v4.5h4.5m3.5-1v5l3 2" />
+                  </svg>
+                </span>
+                <span className="management-shortcut__title">Cancelamentos e reembolsos</span>
+                <span>Política e devoluções</span>
+              </button>
+            </div>
+          </section>
+        ) : isMorePage ? (
+          <ManagerMoreContent />
+        ) : (
+        <section className="management-settings-grid" aria-label="Acessos rápidos">
           <button
             className="management-shortcut"
             type="button"
-            onClick={() => openSettingsDialog('mercado-pago')}
-          >
-            <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
-              <img src={mercadoPagoIcon} alt="" />
-            </span>
-            <span className="management-shortcut__title">Mercado Pago</span>
-            {mercadoPagoState.loading ? (
-              <span>Verificando...</span>
-            ) : mercadoPagoState.error ? (
-              <span>Não foi possível verificar</span>
-            ) : (
-              <ConnectionStatus connected={mercadoPagoState.connected} />
-            )}
-          </button>
-          <button
-            className="management-shortcut"
-            type="button"
-            onClick={() => openSettingsDialog('primary-color')}
+            onClick={() => openBookingHistory('trip')}
           >
             <span className="management-shortcut__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="8" fill={primaryColor} />
+                <path d="M3 16h18l-2 4H5l-2-4Z" />
+                <path d="M12 16V4l7 7h-7" />
+                <path d="M5 13h3" />
               </svg>
             </span>
-            <span className="management-shortcut__title">Cor</span>
-            <span>{primaryColor.toUpperCase()}</span>
-          </button>
-          <button
-            className="management-shortcut"
-            type="button"
-            onClick={() => openSettingsDialog('whatsapp')}
-          >
-            <span className="management-shortcut__icon management-shortcut__icon--brand" aria-hidden="true">
-              <img src={whatsappIcon} alt="" />
-            </span>
-            <span className="management-shortcut__title">WhatsApp</span>
-            <ConnectionStatus connected={isWhatsAppConnected} />
-          </button>
-          <button
-            className="management-shortcut"
-            type="button"
-            onClick={() => openSettingsDialog('promotions')}
-          >
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M4 7.5h16v9H4z" />
-                <path d="M8 7.5v-2h8v2M8 16.5v2h8v-2M9 10l6 4m0-4-6 4" />
-              </svg>
-            </span>
-            <span className="management-shortcut__title">Promoções</span>
-            <span>Gerenciar cupons</span>
-          </button>
-          <button
-            className="management-shortcut management-shortcut--danger"
-            type="button"
-            onClick={() => openSettingsDialog('cancellation')}
-          >
-            <span className="management-shortcut__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none">
-                <path d="M5 5h14v14H5z" />
-                <path d="M8 9h8M8 12h5m-5 3h7" />
-                <path d="m15 15 2 2 4-5" />
-              </svg>
-            </span>
-            <span className="management-shortcut__title">Cancelamentos</span>
-            <span>Política e devoluções</span>
+            <span className="management-shortcut__title">Viagens</span>
+            <span>Consultar histórico de viagens</span>
           </button>
           <Link className="management-shortcut" to={`/${client.slug}`}>
             <span className="management-shortcut__icon" aria-hidden="true">
@@ -2107,6 +1971,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             )}
           </button>
         </section>
+        )}
 
         {error && <ManagementError message={error} />}
         {message && <p className="management-success" role="status">{message}</p>}

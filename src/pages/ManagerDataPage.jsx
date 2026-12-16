@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import LoadingScreen from '../components/LoadingScreen';
+import ManagerTopBar from '../components/ManagerTopBar';
 import ManagerSidebar from '../components/ManagerSidebar';
 import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
@@ -232,20 +233,25 @@ function ManagerDataPage({ client, mode, onLogout }) {
 
   if (loading) {
     return (
-      <div className="manager-shell">
-        <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
-        <main className="manager-content">
-          <LoadingScreen message="Carregando dados da empresa..." inline />
-        </main>
+      <div className="app-shell manager-app-shell">
+        <ManagerTopBar client={client} onLogout={handleLogout} />
+        <div className="manager-shell">
+          <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
+          <main className="manager-content">
+            <LoadingScreen message="Carregando dados da empresa..." inline />
+          </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="manager-shell">
-      <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
-      <main className="manager-content manager-data-page">
-        <header className="manager-page-heading">
+    <div className="app-shell manager-app-shell">
+      <ManagerTopBar client={client} onLogout={handleLogout} />
+      <div className="manager-shell">
+        <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
+        <main className="manager-content manager-data-page">
+          <header className="manager-page-heading">
           <div>
             <span className="manager-eyebrow">{client.name}</span>
             <SectionHeading
@@ -264,7 +270,7 @@ function ManagerDataPage({ client, mode, onLogout }) {
           <Link className="button button--secondary" to="/gerenciamento?section=trips">
             Abrir operação de viagens
           </Link>
-        </header>
+          </header>
 
         <section className="manager-data-panel" aria-label="Filtros">
           <label>
@@ -393,7 +399,8 @@ function ManagerDataPage({ client, mode, onLogout }) {
             })}
           </section>
         )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

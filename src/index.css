@@ -2367,6 +2367,41 @@ textarea {
   margin-bottom: 20px;
 }
 
+.manager-more-page {
+  display: grid;
+  gap: 24px;
+}
+
+.manager-more-page__header {
+  display: grid;
+  gap: 7px;
+}
+
+.manager-more-page__header h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  letter-spacing: -0.035em;
+}
+
+.manager-more-page__header p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.manager-more-page__section {
+  display: grid;
+  gap: 12px;
+}
+
+.manager-more-page__section h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.manager-more-page__section .management-settings-grid {
+  margin-bottom: 0;
+}
+
 .management-settings-grid .management-shortcut {
   min-height: 104px;
   align-content: start;
@@ -3353,6 +3388,8 @@ textarea {
 
 .account-menu__action,
 .account-menu__logout {
+  display: flex;
+  align-items: center;
   width: 100%;
   min-height: 40px;
   padding: 9px 11px;
@@ -3363,6 +3400,7 @@ textarea {
   font: inherit;
   font-weight: 600;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -7277,8 +7315,7 @@ button.boat-seat:hover {
   }
 
   .management-shortcuts.dashboard-bottom-nav {
-    border-top: 1px solid var(--border);
-    background: var(--card);
+    background: #fff;
   }
 
   .brand-footer--above-customer-nav {
@@ -7391,36 +7428,6 @@ button.boat-seat:hover {
   box-shadow: 8px 0 24px rgba(18, 38, 59, 0.08);
 }
 
-.manager-sidebar__brand {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 4px 10px 12px;
-  color: #fff;
-  font-size: 1.1rem;
-  font-weight: 760;
-  text-decoration: none;
-}
-
-.manager-sidebar__brand-mark {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 12px;
-  color: #fff;
-  background: #376ce6;
-  font-size: 1.15rem;
-}
-
-.manager-sidebar__group-label {
-  padding: 0 12px;
-  color: #93a6bc;
-  font-size: 0.66rem;
-  font-weight: 750;
-  letter-spacing: 0.1em;
-}
-
 .manager-sidebar__nav {
   display: grid;
   min-height: 0;
@@ -7432,8 +7439,12 @@ button.boat-seat:hover {
   scrollbar-width: thin;
 }
 
-.manager-sidebar__link,
-.manager-sidebar__utility {
+.manager-topbar--mobile,
+.manager-mobile-bottom-nav {
+  display: none;
+}
+
+.manager-sidebar__link {
   display: flex;
   min-height: 42px;
   align-items: center;
@@ -7463,9 +7474,7 @@ button.boat-seat:hover {
 }
 
 .manager-sidebar__link:hover,
-.manager-sidebar__link:focus-visible,
-.manager-sidebar__utility:hover,
-.manager-sidebar__utility:focus-visible {
+.manager-sidebar__link:focus-visible {
   color: #fff;
   background: #203b58;
 }
@@ -7476,22 +7485,6 @@ button.boat-seat:hover {
   box-shadow: 0 5px 14px rgba(55, 108, 230, 0.24);
 }
 
-.manager-sidebar__footer {
-  display: grid;
-  gap: 4px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(218, 231, 245, 0.14);
-}
-
-.manager-sidebar__company {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-  padding: 3px 8px 10px;
-}
-
-.manager-sidebar__avatar,
 .manager-passenger-card__avatar {
   display: grid;
   width: 36px;
@@ -7504,38 +7497,6 @@ button.boat-seat:hover {
   font-weight: 750;
 }
 
-.manager-sidebar__company > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.manager-sidebar__company strong,
-.manager-sidebar__company small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.manager-sidebar__company strong {
-  color: #fff;
-  font-size: 0.8rem;
-}
-
-.manager-sidebar__company small {
-  color: #a7b8ca;
-  font-size: 0.72rem;
-}
-
-.manager-sidebar__utility {
-  width: 100%;
-  min-height: 38px;
-  padding-top: 7px;
-  padding-bottom: 7px;
-  font-size: 0.78rem;
-}
-
-.manager-sidebar__content,
 .manager-content {
   min-width: 0;
 }
@@ -8302,6 +8263,14 @@ button.boat-seat:hover {
 }
 
 @media (max-width: 900px) {
+  .manager-topbar--desktop {
+    display: none;
+  }
+
+  .manager-topbar--mobile {
+    display: block;
+  }
+
   .manager-shell,
   .manager-shell--operations {
     display: flex;
@@ -8310,88 +8279,21 @@ button.boat-seat:hover {
   }
 
   .manager-sidebar {
-    position: sticky;
-    top: 0;
-    height: auto;
-    min-height: 0;
-    gap: 9px;
-    padding: 10px 14px 8px;
-    box-shadow: 0 6px 18px rgba(18, 38, 59, 0.13);
-  }
-
-  .manager-sidebar__brand {
-    padding: 0 3px;
-    font-size: 1rem;
-  }
-
-  .manager-sidebar__brand-mark {
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
-  }
-
-  .manager-sidebar__group-label {
     display: none;
   }
 
-  .manager-sidebar__nav {
-    display: flex;
-    flex: none;
-    gap: 5px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 1px 0 4px;
-  }
-
-  .manager-sidebar__link {
-    min-height: 38px;
-    flex: 0 0 auto;
-    gap: 7px;
-    padding: 7px 9px;
-    font-size: 0.76rem;
-  }
-
-  .manager-sidebar__link svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .manager-sidebar__footer {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding-top: 7px;
-  }
-
-  .manager-sidebar__company {
-    min-width: 0;
-    flex: 1;
-    gap: 7px;
-    padding: 0 4px;
-  }
-
-  .manager-sidebar__avatar {
-    width: 28px;
-    height: 28px;
-  }
-
-  .manager-sidebar__utility {
-    width: auto;
-    min-height: 32px;
-    flex: 0 0 auto;
-    gap: 5px;
-    padding: 5px 7px;
-    font-size: 0.7rem;
-    white-space: nowrap;
+  .manager-mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .manager-content,
   .manager-shell--dashboard .dashboard-page.container {
-    padding: 24px 16px 36px;
+    padding: 24px 16px calc(148px + env(safe-area-inset-bottom));
   }
 
   .manager-shell--operations .management-page {
-    padding: 24px 16px 36px;
+    padding: 24px 16px calc(148px + env(safe-area-inset-bottom));
   }
 
   .manager-data-panel {
@@ -8489,10 +8391,6 @@ button.boat-seat:hover {
 }
 
 @media print {
-  .manager-sidebar {
-    display: none !important;
-  }
-
   .manager-shell,
   .manager-shell--operations {
     display: block;

@@ -20,8 +20,7 @@ test('keeps password recovery redirects on the current hostname', () => {
   );
 });
 
-test('treats a PKCE callback as recovery unless it is a pending master OAuth login', () => {
+test('treats a PKCE callback as a password recovery location', () => {
   assert.equal(isPasswordRecoveryLocation('?code=auth-code', ''), true);
-  assert.equal(isPasswordRecoveryLocation('?code=auth-code', '', true), false);
   assert.equal(isPasswordRecoveryLocation('', ''), false);
 });
