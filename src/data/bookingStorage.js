@@ -1,5 +1,6 @@
 import { fetchAllSupabaseRows, getSupabase, formatSupabaseError } from './supabase';
 import { getMonthlySalesPeriod, summarizeMonthlySales } from './monthlySales';
+import { getEffectivePaymentStatus } from './paymentStatus';
 
 export async function getBookings(clientSlug) {
   const data = await fetchAllSupabaseRows(() => getSupabase()
@@ -23,7 +24,10 @@ export async function getBookings(clientSlug) {
     telefone: booking.customer_phone ?? '',
     passageiros: booking.passengers,
     notes: booking.notes ?? '',
-    paymentStatus: booking.payment_status,
+    paymentStatus: getEffectivePaymentStatus(
+      booking.payment_status,
+      booking.payment_expires_at,
+    ),
     paymentAmount: booking.payment_amount,
     paymentMethod: booking.payment_method,
     paymentType: booking.payment_type,
@@ -68,7 +72,7 @@ export async function getMonthlySalesSummary(clientSlug) {
   const { monthKeys, startAt, endAt } = getMonthlySalesPeriod();
   const data = await fetchAllSupabaseRows(() => getSupabase()
     .from('bookings')
-    .select('payment_confirmed_at, passengers, payment_amount, payment_status, payment_method, payment_type, mercadopago_fee_amount')
+    .select('payment_confirmed_at, passengers, payment_amount, payment_status, payment_method, payment_type, mercadopago_fee_amount, mercadopago_fee_estimated_amount')
     .eq('client_slug', clientSlug)
     .eq('payment_status', 'paid')
     .gte('payment_confirmed_at', startAt)

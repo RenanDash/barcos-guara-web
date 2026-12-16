@@ -11,35 +11,24 @@ export function summarizeMercadoPagoFees(bookings) {
     const reportedAmount = booking.mercadopago_fee_amount;
     if (reportedAmount !== null && reportedAmount !== undefined) {
       const reportedCents = amountInCents(reportedAmount);
-      if (reportedCents === null) {
-        if (['pix', 'credit_card'].includes(booking.payment_type)) {
-          summary.unavailableTransactions += 1;
-        }
-      } else {
+      if (reportedCents !== null) {
         summary.reportedCents += Math.max(reportedCents, 0);
+        return summary;
       }
+    }
+
+    const estimatedCents = amountInCents(booking.mercadopago_fee_estimated_amount);
+    if (estimatedCents !== null) {
+      summary.estimatedCents += Math.max(estimatedCents, 0);
       return summary;
     }
 
-    const rateBasisPoints = booking.payment_method === 'pix' && booking.payment_type === 'pix'
-      ? 99
-      : booking.payment_method === 'credit_card' && booking.payment_type === 'credit_card'
-        ? 498
-        : null;
-    if (rateBasisPoints === null) {
-      if (['pix', 'credit_card'].includes(booking.payment_method)) {
-        summary.unavailableTransactions += 1;
-      }
-      return summary;
-    }
-
-    const paymentCents = amountInCents(booking.payment_amount);
-    if (paymentCents === null || paymentCents < 0) {
+    const unavailablePaymentType = reportedAmount !== null && reportedAmount !== undefined
+      ? booking.payment_type
+      : booking.payment_method;
+    if (['pix', 'credit_card'].includes(unavailablePaymentType)) {
       summary.unavailableTransactions += 1;
-      return summary;
     }
-
-    summary.estimatedCents += Math.round((paymentCents * rateBasisPoints) / 10000);
     return summary;
   }, {
     estimatedCents: 0,
@@ -199,6 +188,48 @@ function isActiveBooking(booking, now) {
   return booking.payment_status === 'pending'
     && booking.payment_expires_at
     && new Date(booking.payment_expires_at).getTime() > now;
+}
+
+export function summarizeUpcomingRevenue(bookings, now = Date.now()) {
+  const summary = {
+    paidCents: 0,
+    pendingCents: 0,
+    paidBookings: 0,
+    pendingBookings: 0,
+    paidAmountsUnavailable: 0,
+    pendingAmountsUnavailable: 0,
+  };
+  const nowDate = new Date(now);
+
+  bookings.forEach((booking) => {
+    if (
+      !isActiveBooking(booking, now)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(booking.travel_date ?? '')
+      || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(booking.departure ?? '')
+      || isTripDeparturePassed(booking.travel_date, booking.departure, nowDate)
+    ) {
+      return;
+    }
+
+    if (booking.payment_status === 'paid') {
+      summary.paidBookings += 1;
+    } else if (booking.payment_status === 'pending') {
+      summary.pendingBookings += 1;
+    } else {
+      return;
+    }
+
+    const cents = amountInCents(booking.payment_amount);
+    if (cents === null) {
+      if (booking.payment_status === 'paid') summary.paidAmountsUnavailable += 1;
+      else summary.pendingAmountsUnavailable += 1;
+      return;
+    }
+    if (booking.payment_status === 'paid') summary.paidCents += cents;
+    else summary.pendingCents += cents;
+  });
+
+  return summary;
 }
 
 export function summarizeUpcomingTrips(bookings, now = Date.now()) {

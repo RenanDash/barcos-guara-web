@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ManagementError from '../components/ManagementError';
+import useAdminTheme from '../hooks/useAdminTheme';
 import { masterAdminRequest } from '../data/masterAdmin';
 import { signOutManager } from '../data/supabaseData';
 import '../styles/master-admin.css';
@@ -231,6 +232,7 @@ function ResultsPager({ page, total, onPageChange }) {
 
 function MasterAdminPage() {
   const navigate = useNavigate();
+  const theme = useAdminTheme();
   const [section, setSection] = useState('overview');
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -523,7 +525,7 @@ function MasterAdminPage() {
   }
 
   return (
-    <div className="master-shell">
+    <div className="master-shell" data-admin-theme={theme}>
       <aside className="master-sidebar">
         <a className="master-brand" href="/" aria-label="Táxi Náutico">
           <span className="master-brand__mark">TN</span>

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
+import ManagerSidebar from '../components/ManagerSidebar';
 import SectionHeading from '../components/SectionHeading';
 import {
   EXPENSE_CATEGORIES,
@@ -12,15 +13,20 @@ import {
   getMonthlySalesSummary,
 } from '../data/bookingStorage';
 import {
+  getManagerCustomerCounts,
   getPaidBookingsToRealize,
   getPaidPaymentFeeHistory,
   getPaidPaymentsByDateRange,
+  getUpcomingBookings,
 } from '../data/dashboardStorage';
 import { getManagerCancellationRequests } from '../data/cancellationStorage';
+import { MANAGER_SESSION_KEY } from '../data/managerAuth';
+import { signOutManager } from '../data/supabaseData';
 import {
   summarizePaidPayments,
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
+  summarizeUpcomingRevenue,
   getAvailableMercadoPagoFeeSummary,
   summarizeMercadoPagoFees,
   sumMercadoPagoFeeCents,
@@ -35,6 +41,10 @@ import {
 const currency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
+});
+const compactNumber = new Intl.NumberFormat('pt-BR', {
+  notation: 'compact',
+  maximumSignificantDigits: 2,
 });
 
 const PAYMENT_TYPE_LABELS = {
@@ -93,6 +103,10 @@ function formatPeriod({ startDate, endDate }) {
 
 function formatCents(cents) {
   return currency.format(cents / 100);
+}
+
+function formatCompactCents(cents) {
+  return compactNumber.format(cents / 100);
 }
 
 function sumExpenseCents(expenses) {
@@ -157,39 +171,6 @@ function DashboardMetric({ label, value, detail, comparison, variant = 'neutral'
         </small>
       )}
     </article>
-  );
-}
-
-function DashboardSidebar() {
-  const links = [
-    { label: 'Visão geral', href: '#dashboard-overview', icon: '◫' },
-    { label: 'Vendas', href: '#dashboard-sales', icon: '↗' },
-    { label: 'Financeiro', href: '#dashboard-finance', icon: 'R$' },
-    { label: 'Despesas', href: '#dashboard-expenses', icon: '−' },
-    { label: 'Cancelamentos', href: '#dashboard-cancellations', icon: '↶' },
-    { label: 'Relatórios', href: '#dashboard-reports', icon: '▤' },
-  ];
-
-  return (
-    <aside className="dashboard-sidebar" aria-label="Navegação do dashboard">
-      <div className="dashboard-sidebar__heading">PAINEL DO GERENTE</div>
-      <nav>
-        {links.map((link, index) => (
-          <a
-            className={index === 0 ? 'is-active' : undefined}
-            href={link.href}
-            key={link.label}
-          >
-            <span aria-hidden="true">{link.icon}</span>
-            {link.label}
-          </a>
-        ))}
-        <Link to="/gerenciamento">
-          <span aria-hidden="true">⚙</span>
-          Gerenciamento
-        </Link>
-      </nav>
-    </aside>
   );
 }
 
@@ -269,16 +250,39 @@ function DashboardMarginChart({ items }) {
   );
 }
 
-function BreakdownChart({ items, maxValue, formatValue }) {
+function BreakdownChart({ items, maxValue, formatValue, orientation = 'horizontal' }) {
+  const isVertical = orientation === 'vertical';
+
   return (
-    <div className="dashboard-breakdown">
+    <div className={`dashboard-breakdown${isVertical ? ' dashboard-breakdown--vertical' : ''}`}>
       {items.map((item) => {
         const percentage = maxValue > 0 ? (item.value / maxValue) * 100 : 0;
+        const displayValue = item.displayValue ?? formatValue(item.value);
+
+        if (isVertical) {
+          return (
+            <div className="dashboard-breakdown__column" key={item.label}>
+              <strong>{displayValue}</strong>
+              <div
+                className="dashboard-breakdown__track"
+                role="progressbar"
+                aria-label={item.label}
+                aria-valuemin={0}
+                aria-valuemax={maxValue}
+                aria-valuenow={item.value}
+              >
+                <span style={{ height: `${percentage}%` }} />
+              </div>
+              <span className="dashboard-breakdown__column-label">{item.label}</span>
+            </div>
+          );
+        }
+
         return (
           <div className="dashboard-breakdown__item" key={item.label}>
             <div className="dashboard-breakdown__label">
               <span>{item.label}</span>
-              <strong>{item.displayValue ?? formatValue(item.value)}</strong>
+              <strong>{displayValue}</strong>
             </div>
             <div
               className="dashboard-breakdown__track"
@@ -298,7 +302,13 @@ function BreakdownChart({ items, maxValue, formatValue }) {
 }
 
 function MonthlyProfitPanel({ state }) {
-  const maxAbsProfit = Math.max(...state.items.map((item) => Math.abs(item.profitCents)), 0);
+  const itemsWithFinancialData = state.items.filter((item) => (
+    item.passengers > 0
+    || item.revenueCents !== 0
+    || item.totalExpenseCents !== 0
+    || item.feeUnavailableTransactions > 0
+  ));
+  const maxAbsProfit = Math.max(...itemsWithFinancialData.map((item) => Math.abs(item.profitCents)), 0);
 
   return (
     <section className="report-panel">
@@ -317,37 +327,51 @@ function MonthlyProfitPanel({ state }) {
         <ManagementError message={`Não foi possível calcular o lucro mensal: ${state.error}`} />
       ) : state.loading ? (
         <p className="dashboard-empty" role="status">Calculando lucro mensal...</p>
+      ) : itemsWithFinancialData.length === 0 ? (
+        <p className="dashboard-empty">Nenhum dado financeiro nos últimos 12 meses.</p>
       ) : (
-        <div className="dashboard-monthly-list">
-          {state.items.map((item) => (
-            <div className="dashboard-monthly-row" key={item.month}>
-              <div className="dashboard-monthly-row__month">
-                <span>{item.label}</span>
-                <small>
-                  Receita {formatCents(item.revenueCents)}
-                  {' · '}
-                  Despesas e taxas {formatCents(item.totalExpenseCents)}
-                </small>
+        <div className="dashboard-monthly-chart" role="group" aria-label="Lucro estimado por mês">
+          {itemsWithFinancialData.map((item) => {
+            const profit = formatCents(item.profitCents);
+            const revenue = formatCents(item.revenueCents);
+            const expenses = formatCents(item.totalExpenseCents);
+            const details = `${item.label}: lucro ${profit}; receita ${revenue}; despesas e taxas ${expenses}`;
+            const monthLabel = new Intl.DateTimeFormat('pt-BR', {
+              month: 'short',
+              timeZone: 'UTC',
+            }).format(new Date(`${item.month}-15T12:00:00Z`)).replace('.', '');
+
+            return (
+              <div
+                className="dashboard-monthly-chart__item"
+                key={item.month}
+                role="img"
+                title={details}
+                aria-label={details}
+              >
+                <strong className={item.profitCents < 0 ? 'is-negative' : undefined}>
+                  {formatCompactCents(item.profitCents)}
+                </strong>
+                <div className="dashboard-monthly-chart__plot" aria-hidden="true">
+                  <span
+                    className={`dashboard-monthly-chart__bar${item.profitCents < 0 ? ' is-negative' : ''}`}
+                    style={{
+                      height: `${maxAbsProfit ? (Math.abs(item.profitCents) / maxAbsProfit) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+                <span className="dashboard-monthly-chart__label" title={item.label}>
+                  {monthLabel}
+                </span>
               </div>
-              <div className="dashboard-monthly-row__track">
-                <span
-                  className={item.profitCents < 0 ? 'is-negative' : undefined}
-                  style={{
-                    width: `${maxAbsProfit ? (Math.abs(item.profitCents) / maxAbsProfit) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-              <strong className={item.profitCents < 0 ? 'dashboard-monthly-row__loss' : undefined}>
-                {formatCents(item.profitCents)}
-              </strong>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
       {!state.loading && !state.error && (
         <>
           <p className="dashboard-chart-note">
-            Verde indica lucro e vermelho, prejuízo. Devoluções confirmadas reduzem a receita no mês da devolução. Pagamentos sem data não são atribuídos; impostos e custos não cadastrados ficam de fora.
+            Verde indica lucro e vermelho, prejuízo. Meses sem dados são ocultados. Devoluções confirmadas reduzem a receita no mês da devolução. Pagamentos sem data não são atribuídos; impostos e custos não cadastrados ficam de fora.
           </p>
           {state.items.some((item) => item.passengersWithoutAmount > 0) && (
             <p className="dashboard-chart-note">
@@ -362,50 +386,6 @@ function MonthlyProfitPanel({ state }) {
         </>
       )}
     </section>
-  );
-}
-
-function DashboardBottomNavigation() {
-  const items = [
-    {
-      label: 'Início',
-      to: '/gerenciamento',
-      icon: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" /></>,
-    },
-    {
-      label: 'Viagens',
-      to: '/gerenciamento?section=trips',
-      icon: <><path d="m3 16 2.2 4h13.6l2.2-4-9-5-9 5Z" /><path d="M12 11V4m-3 3 3-3 3 3M5 16h14M8 20l-1 2m9-2 1 2" /></>,
-    },
-    {
-      label: 'Pesquisar',
-      to: '/gerenciamento?section=search',
-      icon: <><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></>,
-    },
-    {
-      label: 'Dashboard',
-      to: '/gerenciamento/dashboard',
-      active: true,
-      icon: <><path d="M4 19V5m0 14h17" /><path d="m7 15 4-4 3 2 5-6" /></>,
-    },
-  ];
-
-  return (
-    <nav className="management-shortcuts dashboard-bottom-nav" aria-label="Seções do gerenciamento">
-      {items.map((item) => (
-        <Link
-          className={`management-shortcut${item.active ? ' dashboard-bottom-nav__active' : ''}`}
-          to={item.to}
-          key={item.label}
-          aria-current={item.active ? 'page' : undefined}
-        >
-          <span className="management-shortcut__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">{item.icon}</svg>
-          </span>
-          <span className="management-shortcut__title">{item.label}</span>
-        </Link>
-      ))}
-    </nav>
   );
 }
 
@@ -437,7 +417,10 @@ function exportDashboardCsv(trend, dateRange) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function DashboardPage({ client }) {
+function DashboardPage({ client, onLogout }) {
+  const navigate = useNavigate();
+  const [logoutError, setLogoutError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
   const today = useMemo(() => getSaoPauloDateKey(), []);
   const [preset, setPreset] = useState('current-month');
   const [dateRange, setDateRange] = useState(() => getDashboardPeriod('current-month', today));
@@ -449,6 +432,12 @@ function DashboardPage({ client }) {
     loading: true,
   });
   const [paidTripsToRealizeState, setPaidTripsToRealizeState] = useState({
+    bookings: [],
+    error: '',
+    loading: true,
+  });
+  const [forecastDays, setForecastDays] = useState(30);
+  const [upcomingRevenueState, setUpcomingRevenueState] = useState({
     bookings: [],
     error: '',
     loading: true,
@@ -472,6 +461,12 @@ function DashboardPage({ client }) {
   });
   const [cancellationState, setCancellationState] = useState({
     items: [],
+    error: '',
+    loading: true,
+  });
+  const [customerState, setCustomerState] = useState({
+    current: null,
+    previous: null,
     error: '',
     loading: true,
   });
@@ -504,6 +499,40 @@ function DashboardPage({ client }) {
     dateRange.endDate,
     previousRange.startDate,
     previousRange.endDate,
+    refreshKey,
+  ]);
+
+  useEffect(() => {
+    let active = true;
+    setCustomerState((current) => ({ ...current, loading: true, error: '' }));
+    Promise.all([
+      getManagerCustomerCounts(client.slug, dateRange.startDate, dateRange.endDate),
+      getManagerCustomerCounts(client.slug, previousRange.startDate, previousRange.endDate),
+    ])
+      .then(([current, previous]) => {
+        if (active) setCustomerState({ current, previous, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (active) {
+          setCustomerState({
+            current: null,
+            previous: null,
+            error: error.message,
+            loading: false,
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    client.slug,
+    dateRange.startDate,
+    dateRange.endDate,
+    previousRange.startDate,
+    previousRange.endDate,
+    refreshKey,
   ]);
 
   useEffect(() => {
@@ -533,7 +562,7 @@ function DashboardPage({ client }) {
     return () => {
       active = false;
     };
-  }, [client.slug]);
+  }, [client.slug, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -552,7 +581,25 @@ function DashboardPage({ client }) {
     return () => {
       active = false;
     };
-  }, [client.slug, today]);
+  }, [client.slug, today, refreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    setUpcomingRevenueState((current) => ({ ...current, loading: true, error: '' }));
+    getUpcomingBookings(client.slug, today, forecastDays - 1)
+      .then((bookings) => {
+        if (active) setUpcomingRevenueState({ bookings, error: '', loading: false });
+      })
+      .catch((error) => {
+        if (active) {
+          setUpcomingRevenueState({ bookings: [], error: error.message, loading: false });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client.slug, today, forecastDays, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -567,7 +614,7 @@ function DashboardPage({ client }) {
     return () => {
       active = false;
     };
-  }, [client.slug]);
+  }, [client.slug, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -596,7 +643,7 @@ function DashboardPage({ client }) {
     return () => {
       active = false;
     };
-  }, [client.slug]);
+  }, [client.slug, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -613,7 +660,7 @@ function DashboardPage({ client }) {
     return () => {
       active = false;
     };
-  }, [client.slug]);
+  }, [client.slug, refreshKey]);
 
   const expenseOccurrences = useMemo(
     () => getExpenseOccurrences(expenseState.expenses, dateRange.startDate, dateRange.endDate),
@@ -673,6 +720,21 @@ function DashboardPage({ client }) {
   });
   const datedPaymentsByType = summarizePaymentsByType(paymentState.current);
   const paidTripsToRealize = summarizePaidTripsToRealize(paidTripsToRealizeState.bookings);
+  const upcomingRevenue = summarizeUpcomingRevenue(upcomingRevenueState.bookings);
+  const paidBookingsToday = paidTripsToRealizeState.bookings.filter(
+    (booking) => booking.travel_date === today && booking.payment_status === 'paid',
+  );
+  const paidTripsToday = new Set(paidBookingsToday.map((booking) => [
+    booking.trip_kind,
+    booking.trip_id,
+    booking.travel_date,
+    booking.departure,
+    booking.route,
+  ].join('|'))).size;
+  const paidPassengersToday = paidBookingsToday.reduce(
+    (total, booking) => total + (Number(booking.passengers) || 0),
+    0,
+  );
   const expenseByCategory = EXPENSE_CATEGORIES.map((category) => {
     const recordedExpenses = sumExpenseCents(
       expenseOccurrences.filter((expense) => expense.category === category.value),
@@ -792,6 +854,17 @@ function DashboardPage({ client }) {
   const dateRangeLabel = dateRange.startDate && dateRange.endDate
     ? formatPeriod(dateRange)
     : 'Selecione as duas datas';
+  const handleLogout = async () => {
+    setLogoutError('');
+    try {
+      await signOutManager();
+      sessionStorage.removeItem(MANAGER_SESSION_KEY);
+      onLogout();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      setLogoutError(error.message);
+    }
+  };
   const dashboardMetrics = [
     {
       label: 'Operação',
@@ -805,6 +878,19 @@ function DashboardPage({ client }) {
         : `${paidTripsToRealize.passengers} passagens pagas a realizar · ${formatCents(paidTripsToRealize.amountCents)}`,
       variant: 'operation',
       icon: <><path d="M3 16h18l-2.5 4h-13L3 16Z" /><path d="M12 16V4l7 7h-7" /><path d="M5 13h3" /></>,
+    },
+    {
+      label: 'Viagens de hoje',
+      value: paidTripsToRealizeState.loading
+        ? 'Carregando'
+        : paidTripsToRealizeState.error
+          ? 'Indisponível'
+          : String(paidTripsToday),
+      detail: paidTripsToRealizeState.error
+        ? 'Não foi possível consultar as reservas pagas.'
+        : `${paidPassengersToday} passageiros com pagamento confirmado`,
+      variant: 'sales',
+      icon: <><path d="m3 16 2.2 4h13.6l2.2-4-9-5-9 5Z" /><path d="M12 11V4m-3 3 3-3 3 3" /></>,
     },
     {
       label: 'Taxas acumuladas MP',
@@ -851,7 +937,7 @@ function DashboardPage({ client }) {
       icon: <><path d="M5 12h14" /><path d="M12 5v14" /></>,
     },
     {
-      label: 'Vendas realizadas',
+      label: 'Reservas confirmadas',
       value: metricValue(String(paymentSummary.bookings)),
       detail: metricValue(`${paymentSummary.passengers} passagens pagas no período`),
       comparison: comparisonFor(paymentSummary.bookings, previousPaymentSummary.bookings, 'count', true),
@@ -870,6 +956,19 @@ function DashboardPage({ client }) {
       ),
       variant: 'cancellations',
       icon: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5" /><path d="m9 9 6 6m0-6-6 6" /></>,
+    },
+    {
+      label: 'Reembolsos realizados',
+      value: metricValue(formatCents(cancellationSummary.refundedCents)),
+      detail: metricValue(`${cancellationSummary.completed} cancelamentos concluídos no período.`),
+      comparison: comparisonFor(
+        cancellationSummary.refundedCents,
+        previousCancellationSummary.refundedCents,
+        'currency',
+        false,
+      ),
+      variant: 'cancellations',
+      icon: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5M12 8v8m-3-3 3 3 3-3" /></>,
     },
     {
       label: 'Ticket médio',
@@ -892,35 +991,114 @@ function DashboardPage({ client }) {
       variant: 'margin',
       icon: <><path d="M4 18 18 4" /><circle cx="7" cy="7" r="3" /><circle cx="17" cy="17" r="3" /></>,
     },
+    {
+      label: 'Clientes novos',
+      value: customerState.loading
+        ? 'Carregando'
+        : customerState.error
+          ? 'Indisponível'
+          : String(customerState.current.newCustomers),
+      detail: customerState.error
+        ? 'Não foi possível calcular os clientes novos.'
+        : 'Primeiro pagamento confirmado no período (por email).',
+      comparison: !customerState.loading
+        && !customerState.error
+        && customerState.current
+        && customerState.previous
+        ? getMetricComparison(
+          customerState.current.newCustomers,
+          customerState.previous.newCustomers,
+          'count',
+          true,
+        )
+        : null,
+      variant: 'customers',
+      icon: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1" /><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14a5 5 0 0 1 3 4.6V20" /></>,
+    },
+    {
+      label: 'Clientes recorrentes',
+      value: customerState.loading
+        ? 'Carregando'
+        : customerState.error
+          ? 'Indisponível'
+          : String(customerState.current.returningCustomers),
+      detail: customerState.error
+        ? 'Não foi possível calcular os clientes recorrentes.'
+        : 'Já tinham pago antes e voltaram a pagar no período (por email).',
+      comparison: !customerState.loading
+        && !customerState.error
+        && customerState.current
+        && customerState.previous
+        ? getMetricComparison(
+          customerState.current.returningCustomers,
+          customerState.previous.returningCustomers,
+          'count',
+          true,
+        )
+        : null,
+      variant: 'customers',
+      icon: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,
+    },
   ];
+  const attentionItems = [
+    !cancellationState.loading
+      && !cancellationState.error
+      && cancellationSummary.pending > 0
+      ? {
+        key: 'pending-refunds',
+        label: `${cancellationSummary.pending} solicitações de cancelamento ou reembolso aguardam ação no período selecionado.`,
+        to: '/gerenciamento?section=cancellation',
+        action: 'Revisar solicitações',
+      }
+      : null,
+    !paidTripsToRealizeState.loading
+      && !paidTripsToRealizeState.error
+      && paidTripsToRealize.trips > 0
+      ? {
+        key: 'upcoming-trips',
+        label: `${paidTripsToRealize.trips} viagens futuras têm pagamentos confirmados.`,
+        to: '/gerenciamento?section=trips',
+        action: 'Ver viagens',
+      }
+      : null,
+  ].filter(Boolean);
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="container topbar__inner">
-          <Link className="brand" to="/">
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-          </Link>
-        </div>
-      </header>
-
-      <div className="dashboard-layout">
-        <DashboardSidebar />
-        <main className="container reports-page dashboard-page">
+    <div className="app-shell manager-app-shell">
+      <div className="manager-shell manager-shell--dashboard">
+          <ManagerSidebar client={client} onLogout={handleLogout} />
+          <main className="container reports-page dashboard-page manager-content">
+          {logoutError && <ManagementError message={`Não foi possível sair da conta: ${logoutError}`} />}
           <div className="reports-page__title" id="dashboard-overview">
             <div>
-              <span className="dashboard-eyebrow">VISÃO GERAL</span>
+              <span className="dashboard-eyebrow">{client.name}</span>
               <SectionHeading
                 as="h1"
-                label={`Dashboard de ${client.name}`}
+                label={`Visão geral de ${client.name}`}
                 info="Indicadores financeiros e operacionais calculados a partir dos pagamentos confirmados, despesas cadastradas e devoluções registradas."
               >
-                Dashboard · {client.name}
+                Visão geral
               </SectionHeading>
               <p>{dateRangeLabel}</p>
             </div>
             <div className="dashboard-actions">
+              <button
+                className="button button--secondary"
+                type="button"
+                onClick={() => setRefreshKey((current) => current + 1)}
+                disabled={
+                  paymentState.loading
+                  || expenseState.loading
+                  || cancellationState.loading
+                  || customerState.loading
+                  || feeHistoryState.loading
+                  || paidTripsToRealizeState.loading
+                  || upcomingRevenueState.loading
+                  || monthlyState.loading
+                }
+              >
+                Atualizar
+              </button>
               <button
                 className="button button--secondary"
                 type="button"
@@ -1031,6 +1209,95 @@ function DashboardPage({ client }) {
           ))}
         </section>
 
+        <section className="manager-attention-panel" aria-labelledby="manager-attention-title">
+          <div className="manager-attention-panel__heading">
+            <div>
+              <span className="manager-eyebrow">OPERAÇÃO</span>
+              <h2 id="manager-attention-title">Atenção necessária</h2>
+            </div>
+            <p>Alertas baseados nos registros disponíveis para a empresa.</p>
+          </div>
+          {cancellationState.loading || paidTripsToRealizeState.loading ? (
+            <p role="status">Verificando solicitações e próximas viagens...</p>
+          ) : attentionItems.length > 0 ? (
+            <ul className="manager-attention-list">
+              {attentionItems.map((item) => (
+                <li key={item.key}>
+                  <span>{item.label}</span>
+                  <Link to={item.to}>{item.action} <span aria-hidden="true">→</span></Link>
+                </li>
+              ))}
+            </ul>
+          ) : cancellationState.error || paidTripsToRealizeState.error ? (
+            <p>Não foi possível verificar todas as fontes de atenção. Consulte os erros de carregamento abaixo.</p>
+          ) : (
+            <p>Nenhum item de atenção foi identificado nas fontes consultadas para este período.</p>
+          )}
+        </section>
+
+        <section className="manager-forecast-panel" aria-labelledby="manager-forecast-title">
+          <div className="manager-forecast-panel__heading">
+            <div>
+              <span className="manager-eyebrow">PREVISÃO</span>
+              <h2 id="manager-forecast-title">Faturamento das viagens futuras</h2>
+              <p>Valores de reservas futuras; pagamentos pendentes não entram como receita recebida.</p>
+            </div>
+            <label>
+              Horizonte
+              <select
+                value={forecastDays}
+                onChange={(event) => setForecastDays(Number(event.target.value))}
+              >
+                <option value={30}>Próximos 30 dias</option>
+                <option value={90}>Próximos 90 dias</option>
+                <option value={365}>Próximos 12 meses</option>
+              </select>
+            </label>
+          </div>
+          {upcomingRevenueState.loading ? (
+            <p role="status">Calculando reservas futuras...</p>
+          ) : upcomingRevenueState.error ? (
+            <ManagementError message={`Não foi possível calcular a previsão: ${upcomingRevenueState.error}`} />
+          ) : (
+            <>
+              <div className="manager-forecast-metrics">
+                <article>
+                  <span>Já recebido</span>
+                  <strong>{formatCents(upcomingRevenue.paidCents)}</strong>
+                  <small>{upcomingRevenue.paidBookings} reservas pagas</small>
+                </article>
+                <article>
+                  <span>Pendente de pagamento</span>
+                  <strong>{formatCents(upcomingRevenue.pendingCents)}</strong>
+                  <small>{upcomingRevenue.pendingBookings} reservas ativas aguardando pagamento</small>
+                </article>
+                <article>
+                  <span>Projeção registrada</span>
+                  <strong>{formatCents(upcomingRevenue.paidCents + upcomingRevenue.pendingCents)}</strong>
+                  <small>Recebido + pendente ativo neste horizonte</small>
+                </article>
+              </div>
+              {(upcomingRevenue.paidAmountsUnavailable > 0
+                || upcomingRevenue.pendingAmountsUnavailable > 0) && (
+                <p className="manager-forecast-panel__notice" role="status">
+                  Há reservas sem valor informado. A projeção mostra apenas valores conhecidos (
+                  {upcomingRevenue.paidAmountsUnavailable} pagas e{' '}
+                  {upcomingRevenue.pendingAmountsUnavailable} pendentes sem valor).
+                </p>
+              )}
+              <p className="manager-forecast-panel__footnote">
+                A projeção não é garantia de recebimento: pagamentos pendentes podem expirar ou ser cancelados.
+              </p>
+            </>
+          )}
+        </section>
+
+        {customerState.error && (
+          <ManagementError
+            message={`Não foi possível carregar o resumo de clientes: ${customerState.error}`}
+          />
+        )}
+
         {!paymentState.loading && !paymentState.error && paymentSummary.passengersWithoutAmount > 0 && (
           <p className="dashboard-data-notice" role="status">
             {paymentSummary.passengersWithoutAmount} passagens pagas no período não têm valor registrado;
@@ -1124,7 +1391,7 @@ function DashboardPage({ client }) {
               />
             )}
             <p className="dashboard-chart-note">
-              Taxas incluem valores do provedor quando informados; na ausência, Pix e crédito à vista são estimados. Parcelamentos podem alterar a tarifa.
+              Quando o provedor não informa a tarifa, a estimativa é calculada e armazenada na confirmação. Parcelamentos podem alterar a tarifa.
             </p>
           </section>
 
@@ -1178,52 +1445,54 @@ function DashboardPage({ client }) {
             )}
           </section>
 
-          <section className="report-panel">
-            <div className="section-head">
-              <SectionHeading
-                label="Recebimentos confirmados por tipo"
-                info="Pagamentos confirmados no período, agrupados pelo tipo registrado. Valores ausentes não são estimados."
-              >
-                Recebimentos por tipo
-              </SectionHeading>
-            </div>
-            {paymentState.loading ? (
-              <p className="dashboard-empty" role="status">Carregando recebimentos...</p>
-            ) : paymentState.error ? (
-              <p className="dashboard-empty">Dados indisponíveis.</p>
-            ) : datedPaymentsByType.length === 0 ? (
-              <p className="dashboard-empty">Nenhum pagamento confirmado com data neste período.</p>
-            ) : (
-              <BreakdownChart
-                items={datedPaymentsByType.map((item) => ({
-                  label: `${PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType} · ${item.passengers} passagens`,
-                  value: item.amountCents,
-                  displayValue: item.passengers > 0
-                    && item.passengersWithoutAmount === item.passengers
-                    ? 'Sem valor'
-                    : formatCents(item.amountCents),
-                }))}
-                maxValue={maxPaymentAmount}
-                formatValue={formatCents}
-              />
-            )}
-            {!paymentState.loading && !paymentState.error && datedPaymentsByType.some(
-              (item) => item.passengersWithoutAmount > 0,
-            ) && (
-              <p className="dashboard-chart-note">
-                Passagens sem valor aparecem na quantidade, mas não alteram a receita ou o ticket médio.
-              </p>
-            )}
-          </section>
+          <div className="dashboard-receipts-profit-grid">
+            <section className="report-panel">
+              <div className="section-head">
+                <SectionHeading
+                  label="Recebimentos confirmados por tipo"
+                  info="Pagamentos confirmados no período, agrupados pelo tipo registrado. Valores ausentes não são estimados."
+                >
+                  Recebimentos por tipo
+                </SectionHeading>
+              </div>
+              {paymentState.loading ? (
+                <p className="dashboard-empty" role="status">Carregando recebimentos...</p>
+              ) : paymentState.error ? (
+                <p className="dashboard-empty">Dados indisponíveis.</p>
+              ) : datedPaymentsByType.length === 0 ? (
+                <p className="dashboard-empty">Nenhum pagamento confirmado com data neste período.</p>
+              ) : (
+                <BreakdownChart
+                  items={datedPaymentsByType.map((item) => ({
+                    label: `${PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType} · ${item.passengers} passagens`,
+                    value: item.amountCents,
+                    displayValue: item.passengers > 0
+                      && item.passengersWithoutAmount === item.passengers
+                      ? 'Sem valor'
+                      : formatCents(item.amountCents),
+                  }))}
+                  maxValue={maxPaymentAmount}
+                  formatValue={formatCents}
+                  orientation="vertical"
+                />
+              )}
+              {!paymentState.loading && !paymentState.error && datedPaymentsByType.some(
+                (item) => item.passengersWithoutAmount > 0,
+              ) && (
+                <p className="dashboard-chart-note">
+                  Passagens sem valor aparecem na quantidade, mas não alteram a receita ou o ticket médio.
+                </p>
+              )}
+            </section>
 
-          <MonthlyProfitPanel state={monthlyProfitState} />
+            <MonthlyProfitPanel state={monthlyProfitState} />
+          </div>
 
         </div>
 
         </main>
       </div>
 
-      <DashboardBottomNavigation />
       <BrandFooter />
     </div>
   );

@@ -8,6 +8,10 @@ import {
   shouldRedirectToManagement,
 } from '../data/managerAuth';
 import {
+  getPasswordRecoveryRedirectUrl,
+  isPasswordRecoveryLocation,
+} from '../data/loginRecovery';
+import {
   getLocalData,
   getManagerSlug,
   importLocalData,
@@ -20,12 +24,6 @@ import { formatSupabaseError, getSupabase } from '../data/supabase';
 
 const MASTER_OAUTH_PENDING_KEY = 'barcos-guara-master-oauth-pending';
 
-function isPasswordRecoveryUrl() {
-  const hash = new URLSearchParams(window.location.hash.slice(1));
-  const search = new URLSearchParams(window.location.search);
-  return hash.get('type') === 'recovery' || search.get('type') === 'recovery';
-}
-
 function LoginPage({ clients, managerSlug, onLogin }) {
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
@@ -34,7 +32,11 @@ function LoginPage({ clients, managerSlug, onLogin }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isRecovery, setIsRecovery] = useState(isPasswordRecoveryUrl);
+  const [isRecovery, setIsRecovery] = useState(() => isPasswordRecoveryLocation(
+    window.location.search,
+    window.location.hash,
+    sessionStorage.getItem(MASTER_OAUTH_PENDING_KEY) === 'true',
+  ));
   const [mfaPrompt, setMfaPrompt] = useState(null);
   const [mfaCode, setMfaCode] = useState('');
 
@@ -88,7 +90,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
     if (authenticatedSlug) {
       sessionStorage.setItem(MANAGER_SESSION_KEY, authenticatedSlug);
       onLogin(authenticatedSlug);
-      navigate('/gerenciamento', { replace: true });
+      navigate('/gerenciamento/dashboard', { replace: true });
       return;
     }
     await signOutManager();
@@ -154,7 +156,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
   }, [finishAuthenticatedLogin, isRecovery, managerSlug]);
 
   if (shouldRedirectToManagement(managerSlug, clients, isRecovery)) {
-    return <Navigate to="/gerenciamento" replace />;
+    return <Navigate to="/gerenciamento/dashboard" replace />;
   }
 
   const handleSubmit = async (event) => {
@@ -187,7 +189,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
       }
 
       onLogin(authenticatedSlug);
-      navigate('/gerenciamento', { replace: true });
+      navigate('/gerenciamento/dashboard', { replace: true });
     } catch (loginError) {
       try {
         await signOutManager();
@@ -256,7 +258,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
     setLoading(true);
     try {
       const { error: resetError } = await getSupabase().auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/login`,
+        redirectTo: getPasswordRecoveryRedirectUrl(window.location.origin),
       });
       if (resetError) throw new Error(formatSupabaseError(resetError));
       setNotice('Se o e-mail estiver cadastrado, você receberá as instruções de recuperação.');
@@ -281,6 +283,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
       setIsRecovery(false);
       setNewPassword('');
       setPassword('');
+      navigate('/login', { replace: true });
       setNotice('Senha atualizada. Entre novamente com a nova senha.');
     } catch (updateError) {
       setError(updateError.message);

@@ -47,6 +47,7 @@ test('period metrics separate gross revenue, actual refunds, expenses, and provi
     payment_method: 'pix',
     payment_type: 'pix',
     mercadopago_fee_amount: 3,
+    mercadopago_fee_estimated_amount: 6,
     payment_confirmed_at: '2026-01-10T12:00:00Z',
   }];
   const cancellations = [{
@@ -104,6 +105,36 @@ test('period metrics separate gross revenue, actual refunds, expenses, and provi
   assert.equal(metrics.cancelledTrips, 2);
   assert.equal(metrics.cancellations, 1);
   assert.equal(metrics.cancellationRate, 100);
+});
+
+test('uses a stored estimated fee when the provider fee is missing', () => {
+  const [metrics] = periodMetrics(
+    ['empresa-a'],
+    '2026-01-01',
+    '2026-01-31',
+    [{
+      client_slug: 'empresa-a',
+      payment_status: 'paid',
+      payment_amount: 100,
+      payment_method: 'pix',
+      payment_type: 'pix',
+      mercadopago_fee_amount: null,
+      mercadopago_fee_estimated_amount: 5,
+      payment_confirmed_at: '2026-01-10T12:00:00Z',
+    }],
+    [],
+    [{
+      client_slug: 'empresa-a',
+      expense_date: '2026-01-01',
+      amount: 10,
+      recurring: false,
+      amount_adjustments: [],
+    }],
+    [],
+    '2026-02-01',
+  );
+
+  assert.equal(metrics.profit, 85);
 });
 
 test('missing payment or actual refund amounts stay unavailable instead of becoming zero', () => {

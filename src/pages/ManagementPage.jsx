@@ -6,6 +6,7 @@ import CancellationManagement from '../components/CancellationManagement';
 import ManagementError from '../components/ManagementError';
 import LoadingScreen from '../components/LoadingScreen';
 import PromotionManagement from '../components/PromotionManagement';
+import ManagerSidebar from '../components/ManagerSidebar';
 import SectionHeading from '../components/SectionHeading';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import {
@@ -592,7 +593,7 @@ function ConnectionStatus({ connected }) {
   );
 }
 
-function ManagementTopBar({ client, onLogout }) {
+function ManagementTopBar({ client, onLogout, profileRequested }) {
   const passwordDialogRef = useRef(null);
   const [isPasswordChangeOpen, setIsPasswordChangeOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
@@ -608,6 +609,13 @@ function ManagementTopBar({ client, onLogout }) {
     if (isPasswordChangeOpen && !dialog.open) dialog.showModal();
     if (!isPasswordChangeOpen && dialog.open) dialog.close();
   }, [isPasswordChangeOpen]);
+
+  useEffect(() => {
+    if (profileRequested > 0) {
+      setPasswordError('');
+      setIsPasswordChangeOpen(true);
+    }
+  }, [profileRequested]);
 
   const closePasswordForm = () => {
     setIsPasswordChangeOpen(false);
@@ -750,86 +758,6 @@ function ManagementTopBar({ client, onLogout }) {
         </form>
       </dialog>
     </>
-  );
-}
-
-function ManagementBottomNavigation({
-  disabled = false,
-  bookingError = false,
-  onHome,
-  onTrips,
-  onSearch,
-}) {
-  return (
-    <nav className="management-shortcuts" aria-label="Seções do gerenciamento">
-      <button
-        className="management-shortcut dashboard-bottom-nav__active"
-        type="button"
-        aria-current="page"
-        onClick={onHome}
-        disabled={disabled}
-      >
-        <span className="management-shortcut__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" />
-          </svg>
-        </span>
-        <span className="management-shortcut__title">Início</span>
-        <span>Voltar ao início do gerenciamento</span>
-        <span className="management-shortcut__action">
-          Início <span aria-hidden="true">→</span>
-        </span>
-      </button>
-      <button
-        className="management-shortcut"
-        type="button"
-        onClick={onTrips}
-        disabled={disabled || bookingError}
-      >
-        <span className="management-shortcut__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="m3 16 2.2 4h13.6l2.2-4-9-5-9 5Z" />
-            <path d="M12 11V4m-3 3 3-3 3 3M5 16h14M8 20l-1 2m9-2 1 2" />
-          </svg>
-        </span>
-        <span className="management-shortcut__title">Viagens</span>
-        <span>Consultar passageiros</span>
-        <span className="management-shortcut__action">
-          Ver reservas <span aria-hidden="true">→</span>
-        </span>
-      </button>
-      <button
-        className="management-shortcut"
-        type="button"
-        onClick={onSearch}
-        disabled={disabled || bookingError}
-      >
-        <span className="management-shortcut__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <circle cx="10.8" cy="10.8" r="6.8" />
-            <path d="m16 16 4.5 4.5" />
-          </svg>
-        </span>
-        <span className="management-shortcut__title">Pesquisar</span>
-        <span>Consultar passagens pelo nome</span>
-        <span className="management-shortcut__action">
-          Pesquisar <span aria-hidden="true">→</span>
-        </span>
-      </button>
-      <Link className="management-shortcut" to="/gerenciamento/dashboard">
-        <span className="management-shortcut__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none">
-            <path d="M4 19V5m0 14h17" />
-            <path d="m7 15 4-4 3 2 5-6" />
-            <circle cx="7" cy="15" r="1" />
-            <circle cx="11" cy="11" r="1" />
-            <circle cx="14" cy="13" r="1" />
-            <circle cx="19" cy="7" r="1" />
-          </svg>
-        </span>
-        <span className="management-shortcut__title">Dashboard</span>
-      </Link>
-    </nav>
   );
 }
 
@@ -984,6 +912,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const bookingHistoryRef = useRef({ id: '', depth: -1 });
   const typeImageInputRefs = useRef({});
   const [dialog, setDialog] = useState(null);
+  const [profileRequested, setProfileRequested] = useState(0);
   const [state, setState] = useState({ config: null, error: '', loading: true });
   const [isSavingSchedule, setIsSavingSchedule] = useState(false);
   const [savingTypeImage, setSavingTypeImage] = useState('');
@@ -1071,6 +1000,10 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     setMessage('');
   };
 
+  const openManagerProfile = () => {
+    setProfileRequested((current) => current + 1);
+  };
+
   const pushBookingHistoryState = (state) => {
     const urlSearch = new URLSearchParams(location.search);
     urlSearch.delete('section');
@@ -1094,10 +1027,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     setError('');
     setMessage('');
     setDialog({ mode: 'trip-categories' });
-  };
-
-  const returnToManagementHome = () => {
-    closeManagementDialog();
   };
 
   const openBookingHistory = (mode) => {
@@ -1166,6 +1095,12 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
     if (section === 'trips') openBookingHistory('trip');
     if (section === 'search') openBookingHistory('name');
     if (section === 'expenses') setDialog({ mode: 'expenses' });
+    if (section === 'cancellation') setDialog({ mode: 'cancellation' });
+    if (section === 'promotions') setDialog({ mode: 'promotions' });
+    if (section === 'whatsapp') setDialog({ mode: 'whatsapp' });
+    if (section === 'mercado-pago') setDialog({ mode: 'mercado-pago' });
+    if (section === 'primary-color') setDialog({ mode: 'primary-color' });
+    if (section === 'profile') openManagerProfile();
   }, [searchParams, setSearchParams, location]);
 
   const openSettingsDialog = (mode) => {
@@ -1682,16 +1617,19 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
 
   if (state.loading) {
     return (
-      <div className="app-shell">
-        <ManagementTopBar client={client} onLogout={handleLogout} />
-        <main className="container management-page">
-          <LoadingScreen message="Carregando dados..." inline />
-          <ManagementBottomNavigation
-            onHome={returnToManagementHome}
-            onTrips={() => openBookingHistory('trip')}
-            onSearch={() => openBookingHistory('name')}
+      <div className="app-shell manager-app-shell">
+        <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
+        <div className="manager-shell manager-shell--operations">
+          <ManagerSidebar
+            client={client}
+            activeSection="settings"
+            onLogout={handleLogout}
+            onProfile={openManagerProfile}
           />
-        </main>
+          <main className="container management-page manager-content">
+            <LoadingScreen message="Carregando dados..." inline />
+          </main>
+        </div>
         <BrandFooter above="management" />
       </div>
     );
@@ -1699,49 +1637,51 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
 
   if (!state.config) {
     return (
-      <div className="app-shell">
-        <ManagementTopBar client={client} onLogout={handleLogout} />
-        <main className="container management-page">
-          <section className="management-card">
-            <div className="section-head">
-              <SectionHeading
-                label="Login com Google"
-                info="Entre primeiro com sua senha atual e vincule sua própria conta Google."
-              >
-                Login com Google
-              </SectionHeading>
-            </div>
-            {googleState.error ? (
-              <ManagementError message={`Não foi possível verificar o vínculo Google: ${googleState.error}`} />
-            ) : googleState.linked ? (
-              <p className="management-success" role="status">Conta Google vinculada.</p>
-            ) : (
-              <p>Você ainda não vinculou uma conta Google para entrar no gerenciamento.</p>
-            )}
-            <button
-              className="button button--secondary"
-              type="button"
-              onClick={connectGoogle}
-              disabled={googleState.loading || Boolean(googleState.error)}
-            >
-              {googleState.loading
-                ? 'Verificando...'
-                : googleState.linked
-                  ? 'Vincular outra conta Google'
-                  : 'Vincular minha conta Google'}
-            </button>
-          </section>
-
-          <section className="management-card">
-            <ManagementError message={state.error} />
-          </section>
-          <ManagementBottomNavigation
-            disabled
-            onHome={returnToManagementHome}
-            onTrips={() => openBookingHistory('trip')}
-            onSearch={() => openBookingHistory('name')}
+      <div className="app-shell manager-app-shell">
+        <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
+        <div className="manager-shell manager-shell--operations">
+          <ManagerSidebar
+            client={client}
+            activeSection="settings"
+            onLogout={handleLogout}
+            onProfile={openManagerProfile}
           />
-        </main>
+          <main className="container management-page manager-content">
+            <section className="management-card">
+              <div className="section-head">
+                <SectionHeading
+                  label="Login com Google"
+                  info="Entre primeiro com sua senha atual e vincule sua própria conta Google."
+                >
+                  Login com Google
+                </SectionHeading>
+              </div>
+              {googleState.error ? (
+                <ManagementError message={`Não foi possível verificar o vínculo Google: ${googleState.error}`} />
+              ) : googleState.linked ? (
+                <p className="management-success" role="status">Conta Google vinculada.</p>
+              ) : (
+                <p>Você ainda não vinculou uma conta Google para entrar no gerenciamento.</p>
+              )}
+              <button
+                className="button button--secondary"
+                type="button"
+                onClick={connectGoogle}
+                disabled={googleState.loading || Boolean(googleState.error)}
+              >
+                {googleState.loading
+                  ? 'Verificando...'
+                  : googleState.linked
+                    ? 'Vincular outra conta Google'
+                    : 'Vincular minha conta Google'}
+              </button>
+            </section>
+
+            <section className="management-card">
+              <ManagementError message={state.error} />
+            </section>
+          </main>
+        </div>
         <BrandFooter above="management" />
       </div>
     );
@@ -1992,12 +1932,30 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         : !hasRegisteredTripType
           ? 'Tipo de viagem não cadastrado'
           : 'Cadastrado';
+  const activeManagerSection = dialog?.mode === 'bookings'
+    ? (historyMode === 'name' ? 'search' : 'trips')
+    : dialog?.mode === 'cancellation'
+      ? 'cancellations'
+      : dialog?.mode === 'promotions'
+        ? 'promotions'
+        : dialog?.mode === 'whatsapp'
+          ? 'whatsapp'
+          : dialog
+            ? 'settings'
+            : '';
 
   return (
-    <div className="app-shell">
-      <ManagementTopBar client={client} onLogout={handleLogout} />
+    <div className="app-shell manager-app-shell">
+      <ManagementTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
 
-      <main className="container management-page">
+      <div className="manager-shell manager-shell--operations">
+        <ManagerSidebar
+          client={client}
+          activeSection={activeManagerSection}
+          onLogout={handleLogout}
+          onProfile={openManagerProfile}
+        />
+        <main className="container management-page manager-content">
         <section className="management-settings-grid" aria-label="Configurações e visualização">
           <button
             className="management-shortcut"
@@ -2162,13 +2120,9 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           <ManagementError message={`Não foi possível carregar as despesas: ${expenseState.error}`} />
         )}
 
-        <ManagementBottomNavigation
-          bookingError={Boolean(bookingState.error)}
-          onHome={returnToManagementHome}
-          onTrips={() => openBookingHistory('trip')}
-          onSearch={() => openBookingHistory('name')}
-        />
-      </main>
+
+        </main>
+      </div>
 
       <dialog
         className="booking-dialog booking-dialog--closable management-dialog"

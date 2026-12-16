@@ -985,3 +985,298 @@
     box-shadow: none;
   }
 }
+
+.master-topbar__actions {
+  flex-wrap: wrap;
+}
+
+html[data-admin-theme='light'] .master-shell {
+  color-scheme: light;
+  color: #172437;
+  background: #f3f6fa;
+  --bg: #f3f6fa;
+  --card: #fff;
+  --primary: #376ce6;
+  --primary-dark: #2858c2;
+  --primary-foreground: #fff;
+  --primary-dark-foreground: #fff;
+  --text: #172437;
+  --muted: #6e7c8f;
+  --border: #e0e7f0;
+}
+
+html[data-admin-theme='light'] .master-shell .master-topbar {
+  border-color: #e3e9f0;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+html[data-admin-theme='light'] .master-shell :is(
+  .master-topbar h1,
+  .master-intro h2,
+  .master-panel__heading h2,
+  .master-settings h2,
+  .master-metric strong,
+  .master-ranking__row strong,
+  .master-detail__grid strong,
+  .master-activity-list strong
+) {
+  color: #172437;
+}
+
+html[data-admin-theme='light'] .master-shell :is(
+  .master-eyebrow,
+  .master-intro p,
+  .master-panel__heading > span,
+  .master-settings p,
+  .master-metric > span,
+  .master-metric small,
+  .master-ranking__place,
+  .master-growth-chart__month small,
+  .master-smart-insights span,
+  .master-smart-insights small,
+  .master-detail__grid span,
+  .master-detail__grid p,
+  .master-activity-list span,
+  .master-empty,
+  .master-loading,
+  .master-period-note
+) {
+  color: #6e7c8f;
+}
+
+html[data-admin-theme='light'] .master-shell :is(.master-panel, .master-metric, .master-smart-insights article, .master-detail) {
+  border-color: #e3e9f0;
+  color: #34445a;
+  background: #fff;
+}
+
+html[data-admin-theme='light'] .master-shell .master-table {
+  color: #34445a;
+}
+
+html[data-admin-theme='light'] .master-shell .master-table thead th {
+  color: #748399;
+  background: #f8fafc;
+}
+
+html[data-admin-theme='light'] .master-shell :is(.master-table th, .master-table td) {
+  border-color: #edf1f5;
+}
+
+html[data-admin-theme='light'] .master-shell .master-table tbody tr.is-selected {
+  background: #f4f9ff;
+}
+
+html[data-admin-theme='light'] .master-shell .master-table tbody tr:hover {
+  background: #f8fbff;
+}
+
+html[data-admin-theme='light'] .master-shell :is(.master-form input, .master-filters input, .master-filters select) {
+  border-color: #dce4ed;
+  color: #26384e;
+  background: #fff;
+}
+
+html[data-admin-theme='light'] .master-shell .button--secondary,
+html[data-admin-theme='light'] .master-shell .button--secondary:hover {
+  border-color: #d6dfe9;
+  color: #34445a;
+  background: #fff;
+}
+
+html[data-admin-theme='dark'] .master-shell {
+  color-scheme: dark;
+  color: #e5edf8;
+  background: #0c1421;
+  --bg: #0c1421;
+  --card: #151f2f;
+  --primary: #6f9cff;
+  --primary-dark: #376ce6;
+  --primary-foreground: #fff;
+  --primary-dark-foreground: #fff;
+  --text: #e5edf8;
+  --muted: #a7b6c9;
+  --border: #26364b;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-topbar {
+  border-color: #26364b;
+  background: rgba(16, 27, 43, 0.96);
+}
+
+html[data-admin-theme='dark'] .master-shell :is(
+  .master-topbar h1,
+  .master-intro h2,
+  .master-panel__heading h2,
+  .master-settings h2,
+  .master-metric strong,
+  .master-ranking__row strong,
+  .master-detail__grid strong,
+  .master-activity-list strong,
+  .master-table,
+  .master-form label,
+  .master-filters label,
+  .master-detail__grid
+) {
+  color: #e5edf8;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(
+  .master-eyebrow,
+  .master-intro p,
+  .master-panel__heading > span,
+  .master-settings p,
+  .master-metric > span,
+  .master-metric small,
+  .master-ranking__place,
+  .master-growth-chart__month small,
+  .master-smart-insights span,
+  .master-smart-insights small,
+  .master-detail__grid span,
+  .master-detail__grid p,
+  .master-activity-list span,
+  .master-empty,
+  .master-loading,
+  .master-period-note,
+  .master-table small
+) {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-panel, .master-metric, .master-smart-insights article, .master-detail) {
+  border-color: #26364b;
+  color: #e5edf8;
+  background: #151f2f;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.16);
+}
+
+html[data-admin-theme='dark'] .master-shell .master-ranking__name {
+  color: #d8e2ef;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-ranking__track {
+  background: #26364b;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-growth-chart {
+  border-color: #2a3a50;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-line-chart line {
+  stroke: #2a3a50;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-line-chart text,
+html[data-admin-theme='dark'] .master-shell .master-chart-legend {
+  fill: #a7b6c9;
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-detail__grid p {
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-detail h3 {
+  color: #d8e2ef;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-pager, .master-company-picks label) {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-activity-list li {
+  border-color: #2a3a50;
+  color: #d8e2ef;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-table thead th {
+  color: #b6c5d8;
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-table th, .master-table td) {
+  border-color: #2a3a50;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-table tbody tr.is-selected {
+  background: #1a2a40;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-table tbody tr:hover {
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-form input, .master-filters input, .master-filters select) {
+  border-color: #34465e;
+  color: #e5edf8;
+  background: #101a29;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-form input, .master-filters input, .master-filters select)::placeholder {
+  color: #91a1b7;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-table__link, .master-table__actions button, .master-text-button) {
+  color: #86b8ff;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-pager button {
+  border-color: #34465e;
+  color: #d8e2ef;
+  background: #1a283b;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-settings code {
+  color: #c3dcfb;
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-settings__info {
+  border-color: #5d4b28;
+  color: #f0d496;
+  background: #302719;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-notice {
+  border-color: #28583b;
+  color: #9de0b4;
+  background: #192e23;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-secure-badge {
+  border-color: #28583b;
+  color: #9de0b4;
+  background: #192e23;
+}
+
+html[data-admin-theme='dark'] .master-shell :is(.master-status, .master-status.is-active, .master-status.is-suspended) {
+  border: 1px solid transparent;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-status {
+  color: #f0d496;
+  background: #302719;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-status.is-active {
+  color: #9de0b4;
+  background: #192e23;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-status.is-suspended {
+  color: #ffafb5;
+  background: #351f26;
+}
+
+html[data-admin-theme='dark'] .master-shell .button--secondary,
+html[data-admin-theme='dark'] .master-shell .button--secondary:hover {
+  border-color: #34465e;
+  color: #e5edf8;
+  background: #1a283b;
+}
+
+html[data-admin-theme='dark'] .master-shell .master-alert {
+  border-color: #5d4b28;
+  color: #f0d496;
+  background: #302719;
+}

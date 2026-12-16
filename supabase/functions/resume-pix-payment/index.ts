@@ -1,6 +1,10 @@
 import { handleOptions, jsonResponse } from "../_shared/http.ts";
 import type { BookingPayment } from "../_shared/payments.ts";
-import { reconcilePayment, reconcilePendingCardPayment } from "../_shared/payments.ts";
+import {
+  expirePendingPaymentIfDue,
+  reconcilePayment,
+  reconcilePendingCardPayment,
+} from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 const bookingIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -50,7 +54,13 @@ Deno.serve(async (request) => {
       });
     }
     if (booking.payment_method === "credit_card") {
-      const status = await reconcilePendingCardPayment(admin, booking as BookingPayment);
+      let status = await reconcilePendingCardPayment(admin, booking as BookingPayment);
+      if (status === "pending") {
+        status = await expirePendingPaymentIfDue(admin, {
+          ...(booking as BookingPayment),
+          payment_status: status,
+        });
+      }
       return jsonResponse({
         status,
         amount: booking.payment_amount,

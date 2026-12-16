@@ -6,6 +6,7 @@ import {
   summarizePaidPayments,
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
+  summarizeUpcomingRevenue,
   summarizeUpcomingTrips,
   getAvailableMercadoPagoFeeSummary,
   sumMercadoPagoFeeCents,
@@ -39,18 +40,32 @@ test('sums reported Mercado Pago fees and ignores missing or invalid values', ()
   ]), 205);
 });
 
-test('separates reported fees from per-payment estimates for Pix and credit', () => {
+test('uses stored estimates and prefers reported Mercado Pago fees', () => {
   assert.deepEqual(summarizeMercadoPagoFees([
-    { payment_method: 'pix', payment_type: 'pix', payment_amount: '1.00', mercadopago_fee_amount: null },
-    { payment_method: 'pix', payment_type: 'pix', payment_amount: '2.00', mercadopago_fee_amount: null },
-    { payment_method: 'credit_card', payment_type: 'credit_card', payment_amount: '10.00', mercadopago_fee_amount: null },
-    { payment_method: 'pix', payment_type: 'pix', payment_amount: '5.00', mercadopago_fee_amount: '0.07' },
+    { payment_method: 'pix', payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.01' },
+    { payment_method: 'pix', payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.02' },
+    { payment_method: 'credit_card', payment_type: 'credit_card', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.50' },
+    { payment_method: 'pix', payment_type: 'pix', mercadopago_fee_amount: '0.07', mercadopago_fee_estimated_amount: '9.99' },
     { payment_type: 'cash', payment_amount: '20.00', mercadopago_fee_amount: null },
-    { payment_method: null, payment_type: 'pix', payment_amount: '10.00', mercadopago_fee_amount: null },
-    { payment_method: 'credit_card', payment_type: 'credit_card', payment_amount: null, mercadopago_fee_amount: null },
+    { payment_method: null, payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: null },
+    { payment_method: 'credit_card', payment_type: 'credit_card', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: null },
   ]), {
     estimatedCents: 53,
     reportedCents: 7,
+    unavailableTransactions: 1,
+  });
+});
+
+test('does not recalculate a missing historical estimate while reading the dashboard', () => {
+  assert.deepEqual(summarizeMercadoPagoFees([{
+    payment_method: 'pix',
+    payment_type: 'pix',
+    payment_amount: '100.00',
+    mercadopago_fee_amount: null,
+    mercadopago_fee_estimated_amount: null,
+  }]), {
+    estimatedCents: 0,
+    reportedCents: 0,
     unavailableTransactions: 1,
   });
 });
@@ -184,6 +199,47 @@ test('upcoming occupancy counts paid and unexpired seats, not expired holds', ()
       { status: 'pending', passengers: 1 },
     ],
   );
+});
+
+test('upcoming revenue separates received and active pending amounts', () => {
+  const now = new Date('2026-12-13T12:00:00.000Z').getTime();
+  const summary = summarizeUpcomingRevenue([
+    {
+      payment_status: 'paid',
+      travel_date: '2026-12-14',
+      departure: '09:00',
+      payment_amount: 80,
+    },
+    {
+      payment_status: 'pending',
+      payment_expires_at: '2026-12-13T12:30:00.000Z',
+      travel_date: '2026-12-15',
+      departure: '10:00',
+      payment_amount: 40,
+    },
+    {
+      payment_status: 'pending',
+      payment_expires_at: '2026-12-13T11:00:00.000Z',
+      travel_date: '2026-12-16',
+      departure: '10:00',
+      payment_amount: 100,
+    },
+    {
+      payment_status: 'paid',
+      travel_date: '2026-12-13',
+      departure: '08:00',
+      payment_amount: 60,
+    },
+  ], now);
+
+  assert.deepEqual(summary, {
+    paidCents: 8000,
+    pendingCents: 4000,
+    paidBookings: 1,
+    pendingBookings: 1,
+    paidAmountsUnavailable: 0,
+    pendingAmountsUnavailable: 0,
+  });
 });
 
 test('paid trips to realize include only future paid departures and aggregate passengers and value', () => {

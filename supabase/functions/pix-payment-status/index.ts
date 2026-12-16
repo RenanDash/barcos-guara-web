@@ -1,6 +1,10 @@
 import { handleOptions, jsonResponse } from "../_shared/http.ts";
 import type { BookingPayment } from "../_shared/payments.ts";
-import { reconcilePayment, reconcilePendingCardPayment } from "../_shared/payments.ts";
+import {
+  expirePendingPaymentIfDue,
+  reconcilePayment,
+  reconcilePendingCardPayment,
+} from "../_shared/payments.ts";
 import { createAdminClient } from "../_shared/supabase.ts";
 
 Deno.serve(async (request) => {
@@ -36,17 +40,11 @@ Deno.serve(async (request) => {
       status = result.status;
     }
 
-    if (
-      status === "pending"
-      && new Date(booking.payment_expires_at).getTime() <= Date.now()
-    ) {
-      const { error: expireError } = await admin
-        .from("bookings")
-        .update({ payment_status: "expired" })
-        .eq("id", booking.id)
-        .eq("payment_status", "pending");
-      if (expireError) throw new Error("Could not expire the pending reservation.");
-      status = "expired";
+    if (status === "pending") {
+      status = await expirePendingPaymentIfDue(admin, {
+        ...(booking as BookingPayment),
+        payment_status: status,
+      });
     }
 
     return jsonResponse({

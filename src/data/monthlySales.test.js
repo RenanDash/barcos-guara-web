@@ -28,6 +28,7 @@ test('monthly summary uses payment confirmation date and ignores missing dates a
       payment_method: 'pix',
       payment_type: 'pix',
       mercadopago_fee_amount: null,
+      mercadopago_fee_estimated_amount: 0.79,
     },
     {
       payment_status: 'paid',

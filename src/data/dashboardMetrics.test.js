@@ -77,6 +77,7 @@ test('aggregates real payment, fee, expense, refund, sales and margin data', () 
       payment_method: 'pix',
       payment_type: 'pix',
       mercadopago_fee_amount: null,
+      mercadopago_fee_estimated_amount: 0.1,
     }],
     expenses: [{ occurrenceDate: '2026-03-02', amount: 2 }],
     cancellations: [{

@@ -5060,7 +5060,8 @@ button.boat-seat:hover {
 }
 
 .dashboard-metric--sales,
-.dashboard-metric--ticket {
+.dashboard-metric--ticket,
+.dashboard-metric--customers {
   border-top-color: #5856d6;
 }
 
@@ -5291,59 +5292,121 @@ button.boat-seat:hover {
   font-size: 0.84rem;
 }
 
-.dashboard-monthly-list {
-  display: grid;
+.dashboard-breakdown.dashboard-breakdown--vertical {
+  display: flex;
+  height: 220px;
+  align-items: stretch;
   gap: 12px;
+  overflow-x: auto;
+  padding: 4px 2px 8px;
 }
 
-.dashboard-monthly-row {
+.dashboard-breakdown__column {
   display: grid;
-  grid-template-columns: minmax(0, 170px) minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: 10px 14px;
+  min-width: 76px;
+  flex: 1 0 76px;
+  grid-template-rows: auto minmax(120px, 1fr) auto;
+  justify-items: center;
+  gap: 9px;
+  text-align: center;
 }
 
-.dashboard-monthly-row__month {
-  display: grid;
-  gap: 2px;
+.dashboard-breakdown__column > strong {
   color: var(--text);
-  font-size: 0.86rem;
-  text-transform: capitalize;
-}
-
-.dashboard-monthly-row__month small {
-  color: var(--muted);
-  font-size: 0.74rem;
-  text-transform: none;
-}
-
-.dashboard-monthly-row__track {
-  height: 9px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #f0f0f4;
-}
-
-.dashboard-monthly-row__track span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #34c759;
-}
-
-.dashboard-monthly-row__track span.is-negative {
-  background: #ff3b30;
-}
-
-.dashboard-monthly-row > strong {
-  color: var(--text);
-  font-size: 0.88rem;
-  text-align: right;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
-.dashboard-monthly-row__loss {
-  color: #ff3b30;
+.dashboard-breakdown--vertical .dashboard-breakdown__track {
+  display: flex;
+  width: min(100%, 54px);
+  height: 100%;
+  align-items: flex-end;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #f0f0f4;
+}
+
+.dashboard-breakdown--vertical .dashboard-breakdown__track span {
+  width: 100%;
+  min-height: 0;
+  border-radius: 5px 5px 0 0;
+  background: var(--primary);
+}
+
+.dashboard-breakdown__column-label {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-monthly-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+  padding: 4px 0 10px;
+}
+
+.dashboard-monthly-chart__item {
+  display: grid;
+  min-width: 0;
+  grid-template-rows: auto 132px auto;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.dashboard-monthly-chart__item > strong {
+  color: var(--success);
+  overflow: hidden;
+  font-size: clamp(0.48rem, 0.72vw, 0.7rem);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.dashboard-monthly-chart__item > strong.is-negative {
+  color: var(--danger);
+}
+
+.dashboard-monthly-chart__plot {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  width: 100%;
+  height: 132px;
+  align-items: stretch;
+}
+
+.dashboard-monthly-chart__plot::after {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border);
+  content: "";
+}
+
+.dashboard-monthly-chart__bar {
+  width: min(24px, 62%);
+  justify-self: center;
+  align-self: end;
+  border-radius: 4px 4px 0 0;
+  background: #34c759;
+}
+
+.dashboard-monthly-chart__bar.is-negative {
+  grid-row: 2;
+  align-self: start;
+  border-radius: 0 0 4px 4px;
+  background: #ff453a;
+}
+
+.dashboard-monthly-chart__label {
+  color: var(--text);
+  font-size: clamp(0.58rem, 0.76vw, 0.7rem);
+  text-transform: capitalize;
 }
 
 .dashboard-bottom-nav {
@@ -6318,29 +6381,6 @@ button.boat-seat:hover {
     gap: 8px;
   }
 
-  .dashboard-monthly-row {
-    grid-template-columns: minmax(0, 1fr) max-content;
-    gap: 8px;
-  }
-
-  .dashboard-monthly-row__track {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .dashboard-monthly-row > strong {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .dashboard-monthly-row > strong {
-    font-size: 0.78rem;
-  }
-
-  .dashboard-monthly-row__month {
-    font-size: 0.78rem;
-  }
-
   .management-card,
   .report-panel {
     padding: 18px;
@@ -6822,7 +6862,6 @@ button.boat-seat:hover {
     background: #3d3729;
   }
 
-  .dashboard-monthly-row__track,
   .dashboard-breakdown__track {
     background: #3a3a40;
   }
@@ -7319,4 +7358,1639 @@ button.boat-seat:hover {
     min-height: 180px;
     overflow: visible;
   }
+}
+
+.manager-app-shell {
+  min-height: 100vh;
+  background: #f3f6fa;
+}
+
+.manager-shell {
+  display: grid;
+  min-height: 100vh;
+  grid-template-columns: 258px minmax(0, 1fr);
+  align-items: stretch;
+}
+
+.manager-shell--operations {
+  min-height: calc(100vh - 64px);
+}
+
+.manager-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  height: 100vh;
+  min-height: 620px;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px 15px 16px;
+  color: #f5f8fc;
+  background: #14283f;
+  box-shadow: 8px 0 24px rgba(18, 38, 59, 0.08);
+}
+
+.manager-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 4px 10px 12px;
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 760;
+  text-decoration: none;
+}
+
+.manager-sidebar__brand-mark {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  background: #376ce6;
+  font-size: 1.15rem;
+}
+
+.manager-sidebar__group-label {
+  padding: 0 12px;
+  color: #93a6bc;
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.manager-sidebar__nav {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  align-content: start;
+  gap: 5px;
+  overflow-y: auto;
+  scrollbar-color: #425870 transparent;
+  scrollbar-width: thin;
+}
+
+.manager-sidebar__link,
+.manager-sidebar__utility {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 10px;
+  color: #d3deea;
+  background: transparent;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 570;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.manager-sidebar__link svg {
+  width: 19px;
+  height: 19px;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.manager-sidebar__link:hover,
+.manager-sidebar__link:focus-visible,
+.manager-sidebar__utility:hover,
+.manager-sidebar__utility:focus-visible {
+  color: #fff;
+  background: #203b58;
+}
+
+.manager-sidebar__link.is-active {
+  color: #fff;
+  background: #376ce6;
+  box-shadow: 0 5px 14px rgba(55, 108, 230, 0.24);
+}
+
+.manager-sidebar__footer {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(218, 231, 245, 0.14);
+}
+
+.manager-sidebar__company {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px 10px;
+}
+
+.manager-sidebar__avatar,
+.manager-passenger-card__avatar {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: #163658;
+  background: #dceaff;
+  font-weight: 750;
+}
+
+.manager-sidebar__company > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.manager-sidebar__company strong,
+.manager-sidebar__company small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manager-sidebar__company strong {
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+.manager-sidebar__company small {
+  color: #a7b8ca;
+  font-size: 0.72rem;
+}
+
+.manager-sidebar__utility {
+  width: 100%;
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 0.78rem;
+}
+
+.manager-sidebar__content,
+.manager-content {
+  min-width: 0;
+}
+
+.manager-content {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 34px clamp(20px, 3vw, 48px) 48px;
+}
+
+.manager-shell--operations .management-page {
+  max-width: none;
+  padding-top: 34px;
+}
+
+.manager-shell--operations .management-page.manager-content {
+  align-content: start;
+}
+
+.manager-shell--dashboard .dashboard-page.container {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 34px clamp(20px, 3vw, 48px) 48px;
+}
+
+.manager-page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.manager-page-heading > div:first-child {
+  display: grid;
+  gap: 7px;
+}
+
+.manager-page-heading h1 {
+  margin: 0;
+  color: #172a3e;
+  font-size: clamp(1.7rem, 3vw, 2.25rem);
+  letter-spacing: -0.04em;
+}
+
+.manager-page-heading p {
+  margin: 0;
+  color: #66778a;
+}
+
+.manager-eyebrow {
+  color: #376ce6;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.manager-calendar-page {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+
+.manager-calendar-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e3eaf2;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.manager-calendar-controls__views,
+.manager-calendar-controls__range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manager-calendar-controls button {
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid #dce4ee;
+  border-radius: 9px;
+  color: #45596f;
+  background: #fff;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.manager-calendar-controls button:hover,
+.manager-calendar-controls button:focus-visible,
+.manager-calendar-controls button.is-active {
+  border-color: #376ce6;
+  color: #2558c2;
+  background: #eef4ff;
+}
+
+.manager-calendar-controls__range strong {
+  min-width: 180px;
+  color: #20364d;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.manager-calendar-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid #e1e8f0;
+  border-radius: 14px;
+  background: #e1e8f0;
+}
+
+.manager-calendar-month__weekday {
+  padding: 10px 8px;
+  color: #718196;
+  background: #f7f9fc;
+  font-size: 0.74rem;
+  font-weight: 750;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.manager-calendar-month__day {
+  display: grid;
+  min-width: 0;
+  min-height: 112px;
+  align-content: start;
+  justify-items: start;
+  gap: 5px;
+  padding: 9px;
+  border: 0;
+  color: #52667b;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.manager-calendar-month__day:hover,
+.manager-calendar-month__day:focus-visible {
+  background: #f1f6ff;
+  outline: 2px solid #376ce6;
+  outline-offset: -2px;
+}
+
+.manager-calendar-month__day > strong {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: 50%;
+  color: #263b51;
+  font-size: 0.8rem;
+}
+
+.manager-calendar-month__day.is-today > strong {
+  color: #fff;
+  background: #376ce6;
+}
+
+.manager-calendar-month__day.is-outside {
+  color: #a4afbb;
+  background: #fafbfd;
+}
+
+.manager-calendar-month__day > span,
+.manager-calendar-month__day > small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.manager-calendar-month__day > span {
+  color: #315eb8;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.manager-calendar-month__day > .manager-calendar-month__empty {
+  color: #bbc4ce;
+  font-weight: 400;
+}
+
+.manager-calendar-month__day > small {
+  width: 100%;
+  padding: 3px 5px;
+  border-radius: 5px;
+  color: #435b75;
+  background: #edf3fa;
+  font-size: 0.68rem;
+}
+
+.manager-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 9px;
+  overflow-x: auto;
+}
+
+.manager-calendar-week__day {
+  display: grid;
+  min-width: 125px;
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e1e8f0;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.manager-calendar-week__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 9px;
+  border: 0;
+  border-bottom: 1px solid #edf1f5;
+  color: #63768a;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.manager-calendar-week__heading strong {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  place-items: center;
+  border-radius: 50%;
+  color: #243a52;
+}
+
+.manager-calendar-week__heading.is-today strong {
+  color: #fff;
+  background: #376ce6;
+}
+
+.manager-calendar-week__trip {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border-left: 3px solid #376ce6;
+  border-radius: 5px;
+  color: #718196;
+  background: #f3f7fd;
+  font-size: 0.72rem;
+}
+
+.manager-calendar-week__trip strong {
+  color: #2e435a;
+}
+
+.manager-calendar-week__day > p {
+  margin: 0;
+  color: #a1adba;
+  font-size: 0.75rem;
+}
+
+.manager-calendar-day {
+  display: grid;
+  gap: 12px;
+}
+
+.manager-calendar-day > h2 {
+  margin: 0;
+  color: #263b51;
+  font-size: 1.05rem;
+  text-transform: capitalize;
+}
+
+.manager-calendar-day > .manager-data-empty {
+  width: 100%;
+  margin: 0;
+}
+
+.manager-calendar-trip {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #e1e8f0;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(26, 47, 70, 0.04);
+}
+
+.manager-calendar-trip--cancelled {
+  border-color: #f0d7d9;
+  background: #fffafa;
+}
+
+.manager-calendar-trip__heading,
+.manager-calendar-trip__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.manager-calendar-trip__heading > div {
+  display: grid;
+  gap: 4px;
+}
+
+.manager-calendar-trip__heading strong {
+  color: #20364d;
+}
+
+.manager-calendar-trip__heading > div > span,
+.manager-calendar-trip__summary,
+.manager-calendar-trip__rule {
+  color: #718196;
+  font-size: 0.8rem;
+}
+
+.manager-calendar-trip__status {
+  padding: 5px 8px;
+  border-radius: 999px;
+  color: #315eb8;
+  background: #edf3ff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.manager-calendar-trip--cancelled .manager-calendar-trip__status {
+  color: #a7333e;
+  background: #fbeaec;
+}
+
+.manager-calendar-trip__error {
+  color: #a7333e;
+}
+
+.manager-calendar-trip__passengers {
+  padding-top: 10px;
+  border-top: 1px solid #edf1f5;
+}
+
+.manager-calendar-trip__passengers summary {
+  color: #315eb8;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.manager-calendar-trip__passengers ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manager-calendar-trip__passengers li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  color: #718196;
+  background: #f7f9fc;
+  font-size: 0.76rem;
+}
+
+.manager-calendar-trip__passengers li > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.manager-calendar-trip__passengers li strong {
+  color: #2c4157;
+}
+
+.manager-calendar-trip__passengers li small {
+  color: #8795a5;
+}
+
+.manager-calendar-trip__rule {
+  padding-top: 8px;
+  border-top: 1px solid #edf1f5;
+}
+
+.manager-attention-panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid #dfe8f3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(26, 47, 70, 0.045);
+}
+
+.manager-forecast-panel {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid #dfe8f3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(26, 47, 70, 0.045);
+}
+
+.manager-forecast-panel__heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.manager-forecast-panel__heading h2 {
+  margin: 4px 0;
+  color: #1d334a;
+  font-size: 1.08rem;
+}
+
+.manager-forecast-panel__heading p,
+.manager-forecast-panel__footnote,
+.manager-forecast-panel__notice,
+.manager-forecast-panel > p {
+  margin: 0;
+  color: #718196;
+  font-size: 0.82rem;
+}
+
+.manager-forecast-panel__heading label {
+  display: grid;
+  min-width: 180px;
+  gap: 5px;
+  color: #5f7287;
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.manager-forecast-panel__heading select {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #d5deea;
+  border-radius: 8px;
+  color: #263b51;
+  background: #fff;
+  font: inherit;
+}
+
+.manager-forecast-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.manager-forecast-metrics article {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #e8edf3;
+  border-radius: 12px;
+  background: #f9fbfd;
+}
+
+.manager-forecast-metrics span {
+  color: #66798d;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.manager-forecast-metrics strong {
+  color: #20364d;
+  font-size: clamp(1.05rem, 2vw, 1.4rem);
+  overflow-wrap: anywhere;
+}
+
+.manager-forecast-metrics small {
+  color: #8391a0;
+  font-size: 0.72rem;
+}
+
+.manager-forecast-panel__notice {
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #805500;
+  background: #fff8e8;
+}
+
+.manager-attention-panel__heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.manager-attention-panel__heading h2 {
+  margin: 4px 0 0;
+  color: #1d334a;
+  font-size: 1.08rem;
+}
+
+.manager-attention-panel__heading p,
+.manager-attention-panel > p {
+  margin: 0;
+  color: #718196;
+  font-size: 0.84rem;
+}
+
+.manager-attention-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.manager-attention-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e8edf3;
+  border-radius: 11px;
+  color: #41566c;
+  background: #f8fafc;
+  font-size: 0.84rem;
+}
+
+.manager-attention-list a {
+  flex: 0 0 auto;
+  color: #315eb8;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.manager-attention-list a:hover,
+.manager-attention-list a:focus-visible {
+  text-decoration: underline;
+}
+
+.manager-data-panel,
+.manager-data-empty,
+.manager-passenger-card {
+  border: 1px solid #e3eaf2;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(26, 47, 70, 0.045);
+}
+
+.manager-data-panel {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 14px;
+  padding: 18px;
+}
+
+.manager-data-panel > label {
+  display: grid;
+  gap: 7px;
+  color: #40546a;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.manager-data-panel input,
+.manager-data-panel select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #d5deea;
+  border-radius: 9px;
+  color: #263b51;
+  background: #fff;
+  font: inherit;
+}
+
+.manager-data-table-wrap {
+  display: block;
+  padding: 0;
+  overflow-x: auto;
+}
+
+.manager-data-panel__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.manager-data-panel__heading h2 {
+  margin: 0;
+  color: #1d334a;
+  font-size: 1rem;
+}
+
+.manager-data-panel__heading span {
+  color: #6a7c8f;
+  font-size: 0.82rem;
+}
+
+.manager-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.manager-data-table th,
+.manager-data-table td {
+  padding: 13px 15px;
+  border-bottom: 1px solid #edf1f5;
+  color: #40546a;
+  font-size: 0.83rem;
+  vertical-align: top;
+}
+
+.manager-data-table th {
+  color: #6a7c8f;
+  background: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 750;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+
+.manager-data-table td strong,
+.manager-data-table td span {
+  display: block;
+}
+
+.manager-data-table td strong {
+  color: #20364d;
+}
+
+.manager-data-table td span {
+  margin-top: 4px;
+  color: #718196;
+}
+
+.manager-data-table code {
+  color: #315eb8;
+}
+
+.manager-data-details summary {
+  color: #376ce6;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.manager-data-details dl {
+  display: grid;
+  min-width: 190px;
+  gap: 7px;
+  margin: 10px 0 0;
+}
+
+.manager-data-details dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manager-data-details dt {
+  color: #718196;
+}
+
+.manager-data-details dd {
+  margin: 0;
+  color: #263b51;
+  text-align: right;
+}
+
+.manager-data-empty {
+  display: grid;
+  min-height: 150px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 24px;
+  color: #718196;
+  text-align: center;
+}
+
+.manager-data-empty strong {
+  color: #293e53;
+}
+
+.manager-passenger-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.manager-passenger-card {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+}
+
+.manager-passenger-card__identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.manager-passenger-card__identity h2 {
+  margin: 0 0 4px;
+  color: #20364d;
+  font-size: 1rem;
+}
+
+.manager-passenger-card__identity p {
+  margin: 0;
+  color: #718196;
+  font-size: 0.84rem;
+}
+
+.manager-passenger-card__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: #718196;
+  font-size: 0.8rem;
+}
+
+.manager-passenger-card__metrics strong {
+  color: #20364d;
+}
+
+.manager-passenger-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #edf1f5;
+}
+
+.manager-passenger-history {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.manager-passenger-history__item {
+  display: grid;
+  gap: 3px;
+  color: #718196;
+  font-size: 0.8rem;
+}
+
+.manager-passenger-history__item strong {
+  color: #293e53;
+}
+
+@media (max-width: 900px) {
+  .manager-shell,
+  .manager-shell--operations {
+    display: flex;
+    min-height: 100vh;
+    flex-direction: column;
+  }
+
+  .manager-sidebar {
+    position: sticky;
+    top: 0;
+    height: auto;
+    min-height: 0;
+    gap: 9px;
+    padding: 10px 14px 8px;
+    box-shadow: 0 6px 18px rgba(18, 38, 59, 0.13);
+  }
+
+  .manager-sidebar__brand {
+    padding: 0 3px;
+    font-size: 1rem;
+  }
+
+  .manager-sidebar__brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+
+  .manager-sidebar__group-label {
+    display: none;
+  }
+
+  .manager-sidebar__nav {
+    display: flex;
+    flex: none;
+    gap: 5px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 1px 0 4px;
+  }
+
+  .manager-sidebar__link {
+    min-height: 38px;
+    flex: 0 0 auto;
+    gap: 7px;
+    padding: 7px 9px;
+    font-size: 0.76rem;
+  }
+
+  .manager-sidebar__link svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .manager-sidebar__footer {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-top: 7px;
+  }
+
+  .manager-sidebar__company {
+    min-width: 0;
+    flex: 1;
+    gap: 7px;
+    padding: 0 4px;
+  }
+
+  .manager-sidebar__avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .manager-sidebar__utility {
+    width: auto;
+    min-height: 32px;
+    flex: 0 0 auto;
+    gap: 5px;
+    padding: 5px 7px;
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+
+  .manager-content,
+  .manager-shell--dashboard .dashboard-page.container {
+    padding: 24px 16px 36px;
+  }
+
+  .manager-shell--operations .management-page {
+    padding: 24px 16px 36px;
+  }
+
+  .manager-data-panel {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .manager-data-panel > label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .manager-page-heading {
+    flex-direction: column;
+  }
+
+  .manager-page-heading > .button {
+    width: 100%;
+  }
+
+  .manager-data-panel {
+    grid-template-columns: 1fr;
+    padding: 14px;
+  }
+
+  .manager-data-panel > label:first-child {
+    grid-column: auto;
+  }
+
+  .manager-attention-panel__heading,
+  .manager-attention-list li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-data-table {
+    min-width: 760px;
+  }
+
+  .manager-passenger-list {
+    grid-template-columns: 1fr;
+  }
+
+  .manager-calendar-controls__range {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .manager-calendar-controls__range strong {
+    min-width: 0;
+    flex: 1;
+    font-size: 0.82rem;
+  }
+
+  .manager-calendar-month__day {
+    min-height: 86px;
+    padding: 5px;
+  }
+
+  .manager-calendar-month__day > small {
+    display: none;
+  }
+
+  .manager-calendar-month__weekday {
+    padding: 8px 2px;
+    font-size: 0.63rem;
+  }
+
+  .manager-calendar-week__day {
+    min-width: 116px;
+  }
+
+  .manager-forecast-panel__heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .manager-forecast-panel__heading label {
+    min-width: 0;
+  }
+
+  .manager-forecast-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .manager-calendar-trip__passengers li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .manager-passenger-card__actions {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media print {
+  .manager-sidebar {
+    display: none !important;
+  }
+
+  .manager-shell,
+  .manager-shell--operations {
+    display: block;
+  }
+
+  .manager-shell--dashboard .dashboard-page.container,
+  .manager-content {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+}
+
+html[data-admin-theme='light'] .manager-app-shell,
+html[data-admin-theme='light'] .manager-shell {
+  color-scheme: light;
+  color: #172437;
+  background: #f3f6fa;
+  --bg: #f3f6fa;
+  --bg-soft: #eef4fb;
+  --card: #fff;
+  --card-strong: #f7f9fc;
+  --primary: #376ce6;
+  --primary-dark: #2858c2;
+  --primary-text: #2558c2;
+  --primary-foreground: #fff;
+  --primary-dark-foreground: #fff;
+  --secondary: #eaf1ff;
+  --accent: #e7963d;
+  --text: #172437;
+  --muted: #68798e;
+  --success: #237244;
+  --danger: #b93842;
+  --border: #e0e7f0;
+  --shadow: 0 5px 18px rgba(27, 47, 72, 0.05);
+}
+
+html[data-admin-theme='dark'] .manager-app-shell,
+html[data-admin-theme='dark'] .manager-shell {
+  color-scheme: dark;
+  color: #e5edf8;
+  background: #0c1421;
+  --bg: #0c1421;
+  --bg-soft: #1b293c;
+  --card: #151f2f;
+  --card-strong: #1a283b;
+  --primary: #6f9cff;
+  --primary-dark: #376ce6;
+  --primary-text: #91b5ff;
+  --primary-foreground: #fff;
+  --primary-dark-foreground: #fff;
+  --secondary: #223550;
+  --accent: #f0ad5e;
+  --text: #e5edf8;
+  --muted: #a7b6c9;
+  --success: #77d49d;
+  --danger: #ff858d;
+  --border: #26364b;
+  --shadow: 0 5px 18px rgba(0, 0, 0, 0.16);
+}
+
+html[data-admin-theme='light'] .manager-content,
+html[data-admin-theme='light'] .manager-shell--operations .management-page,
+html[data-admin-theme='light'] .manager-shell--dashboard .dashboard-page.container {
+  color: #172437;
+  background: #f3f6fa;
+}
+
+html[data-admin-theme='dark'] .manager-content,
+html[data-admin-theme='dark'] .manager-shell--operations .management-page,
+html[data-admin-theme='dark'] .manager-shell--dashboard .dashboard-page.container {
+  color: #e5edf8;
+  background: #0c1421;
+}
+
+html[data-admin-theme='light'] .manager-shell .topbar,
+html[data-admin-theme='light'] .manager-shell--operations .topbar {
+  border-color: #e0e7f0;
+  color: #172437;
+  background: rgba(255, 255, 255, 0.96);
+}
+
+html[data-admin-theme='dark'] .manager-shell .topbar,
+html[data-admin-theme='dark'] .manager-shell--operations .topbar {
+  border-color: #26364b;
+  color: #e5edf8;
+  background: rgba(16, 27, 43, 0.96);
+}
+
+html[data-admin-theme='light'] .manager-content :is(
+  .management-card,
+  .management-analysis,
+  .management-trip,
+  .management-saved-trip,
+  .management-booking-customer,
+  .report-panel,
+  .dashboard-metric,
+  .manager-calendar-controls,
+  .manager-calendar-week__day,
+  .manager-data-empty,
+  .manager-attention-panel,
+  .manager-forecast-panel,
+  .manager-calendar-trip,
+  .manager-data-panel,
+  .manager-passenger-card
+),
+html[data-admin-theme='light'] .manager-shell--operations :is(
+  .management-card,
+  .management-analysis,
+  .management-trip,
+  .management-saved-trip,
+  .management-booking-customer
+) {
+  border-color: #e0e7f0;
+  color: #26384e;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(27, 47, 72, 0.04);
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-card,
+  .management-analysis,
+  .management-trip,
+  .management-saved-trip,
+  .management-booking-customer,
+  .report-panel,
+  .dashboard-metric,
+  .manager-calendar-controls,
+  .manager-calendar-week__day,
+  .manager-data-empty,
+  .manager-attention-panel,
+  .manager-forecast-panel,
+  .manager-calendar-trip,
+  .manager-data-panel,
+  .manager-passenger-card
+),
+html[data-admin-theme='dark'] .manager-shell--operations :is(
+  .management-card,
+  .management-analysis,
+  .management-trip,
+  .management-saved-trip,
+  .management-booking-customer
+) {
+  border-color: #26364b;
+  color: #e5edf8;
+  background: #151f2f;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.16);
+}
+
+html[data-admin-theme='light'] .manager-content :is(
+  h1, h2, h3, h4, strong, label, th, td, dt, dd, legend
+) {
+  color: #172437;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  h1, h2, h3, h4, strong, label, th, td, dt, dd, legend
+) {
+  color: #e5edf8;
+}
+
+html[data-admin-theme='dark'] .manager-content p {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-success,
+  .management-analysis__profit-value,
+  .management-payment-status--connected,
+  .management-settings-status--connected
+) {
+  color: #9de0b4;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-error,
+  .manager-calendar-trip__error,
+  .management-payment-status--disconnected,
+  .management-settings-status--disconnected
+) {
+  color: #ffafb5;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-seat-board__warning,
+  .dashboard-data-notice
+) {
+  color: #f0d496;
+}
+
+html[data-admin-theme='dark'] .manager-content .management-seat-board__notice {
+  color: #c5e1f8;
+}
+
+html[data-admin-theme='light'] .manager-content :is(
+  .management-card p,
+  .management-trip p,
+  .management-analysis p,
+  .management-trip-history__controls small,
+  .report-panel small,
+  .manager-page-heading p,
+  .manager-section-heading p,
+  .manager-data-panel__empty,
+  .manager-passenger-card__meta,
+  .manager-forecast-panel__note
+) {
+  color: #68798e;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-card p,
+  .management-trip p,
+  .management-analysis p,
+  .management-trip-history__controls small,
+  .report-panel small,
+  .manager-page-heading p,
+  .manager-section-heading p,
+  .manager-data-panel__empty,
+  .manager-passenger-card__meta,
+  .manager-forecast-panel__note
+) {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='light'] .manager-content :is(input, select, textarea),
+html[data-admin-theme='light'] .manager-shell--operations :is(input, select, textarea) {
+  border-color: #d7e0eb;
+  color: #26384e;
+  background: #fff;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(input, select, textarea),
+html[data-admin-theme='dark'] .manager-shell--operations :is(input, select, textarea) {
+  border-color: #34465e;
+  color: #e5edf8;
+  background: #101a29;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(input, select, textarea)::placeholder,
+html[data-admin-theme='dark'] .manager-shell--operations :is(input, select, textarea)::placeholder {
+  color: #91a1b7;
+}
+
+html[data-admin-theme='light'] .manager-content :is(
+  .management-table,
+  .manager-data-table
+) {
+  color: #34445a;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-table,
+  .manager-data-table
+) {
+  color: #d8e2ef;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-table th,
+  .manager-data-table th,
+  .manager-data-table th
+) {
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-table th,
+  .management-table td,
+  .manager-data-table th,
+  .manager-data-table td
+) {
+  border-color: #2a3a50;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-controls button,
+  .manager-calendar-month__day,
+  .manager-calendar-week__heading,
+  .manager-calendar-week__trip,
+  .manager-calendar-month__day > small,
+  .manager-calendar-trip__passengers li,
+  .manager-attention-list li,
+  .manager-forecast-metrics article
+) {
+  border-color: #2a3a50;
+  color: #d8e2ef;
+  background: #111b2a;
+}
+
+html[data-admin-theme='light'] .manager-content :is(
+  .manager-calendar-month__day,
+  .manager-calendar-week__trip,
+  .manager-calendar-month__day > small,
+  .manager-calendar-trip__passengers li,
+  .manager-attention-list li,
+  .manager-forecast-metrics article
+) {
+  color: #435b75;
+  background: #f7f9fc;
+}
+
+html[data-admin-theme='light'] .manager-content .manager-calendar-month {
+  border-color: #e1e8f0;
+  background: #e1e8f0;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-month {
+  border-color: #2a3a50;
+  background: #2a3a50;
+}
+
+html[data-admin-theme='light'] .manager-content .manager-calendar-controls button.is-active {
+  border-color: #376ce6;
+  color: #2558c2;
+  background: #eef4ff;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-controls button.is-active {
+  border-color: #6f9cff;
+  color: #e5edf8;
+  background: #223b63;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-controls__range strong,
+  .manager-calendar-month__day > strong,
+  .manager-calendar-week__heading strong,
+  .manager-calendar-week__trip strong,
+  .manager-calendar-day > h2,
+  .manager-calendar-trip__heading strong,
+  .manager-calendar-trip__passengers li strong,
+  .manager-forecast-panel__heading h2,
+  .manager-forecast-metrics strong,
+  .manager-attention-panel__heading h2,
+  .manager-data-panel__heading h2,
+  .manager-data-table td strong,
+  .manager-data-details dd,
+  .manager-data-empty strong,
+  .manager-passenger-card__identity h2,
+  .manager-passenger-card__metrics strong,
+  .manager-passenger-history__item strong
+) {
+  color: #e5edf8;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-month__weekday,
+  .manager-calendar-week__day,
+  .manager-calendar-week__heading,
+  .manager-calendar-week__trip,
+  .manager-calendar-week__day > p,
+  .manager-calendar-trip__heading > div > span,
+  .manager-calendar-trip__summary,
+  .manager-calendar-trip__rule,
+  .manager-calendar-trip__passengers li small,
+  .manager-forecast-panel__heading p,
+  .manager-forecast-panel__footnote,
+  .manager-forecast-panel__notice,
+  .manager-forecast-panel > p,
+  .manager-forecast-panel__heading label,
+  .manager-forecast-metrics span,
+  .manager-forecast-metrics small,
+  .manager-attention-panel__heading p,
+  .manager-attention-panel > p,
+  .manager-data-panel > label,
+  .manager-data-panel__heading span,
+  .manager-data-panel__heading span,
+  .manager-data-table td span,
+  .manager-data-details dt,
+  .manager-passenger-card__identity p,
+  .manager-passenger-card__metrics,
+  .manager-passenger-history__item
+) {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-month,
+  .manager-calendar-month__day,
+  .manager-calendar-week__day,
+  .manager-calendar-week__heading,
+  .manager-calendar-week__trip,
+  .manager-calendar-trip__passengers li,
+  .manager-attention-list li,
+  .manager-forecast-metrics article
+) {
+  border-color: #2a3a50;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-month,
+  .manager-calendar-month__weekday
+) {
+  background: #1b293c;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-month__day.is-outside {
+  color: #7f90a6;
+  background: #101a29;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-month__day > .manager-calendar-month__empty {
+  color: #6f8096;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-month__day > span,
+  .manager-data-table code,
+  .manager-data-details summary,
+  .manager-calendar-trip__passengers summary
+) {
+  color: #91b5ff;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-trip__status {
+  color: #b8d2ff;
+  background: #223550;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-trip--cancelled .manager-calendar-trip__status {
+  color: #ffafb5;
+  background: #351f26;
+}
+
+html[data-admin-theme='dark'] .manager-content .manager-calendar-trip--cancelled {
+  border-color: #60363d;
+  background: #241a22;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .management-trip-history__controls,
+  .manager-calendar-controls
+) {
+  color: #e5edf8;
+}
+
+html[data-admin-theme='dark'] .manager-content a:not(.button) {
+  color: #86b8ff;
+}
+
+html[data-admin-theme='light'] .manager-content .button--secondary {
+  border-color: #d7e0eb;
+  color: #34445a;
+  background: #fff;
+}
+
+html[data-admin-theme='dark'] .manager-content .button--secondary {
+  border-color: #34465e;
+  color: #e5edf8;
+  background: #1a283b;
+}
+
+html[data-admin-theme='dark'] .manager-content :is(
+  .manager-calendar-trip__passengers
+) {
+  border-color: #2a3a50;
+  background: #111b2a;
+}
+
+.dashboard-receipts-profit-grid {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.dashboard-receipts-profit-grid > .report-panel {
+  min-width: 0;
+  height: 100%;
+}
+
+@media (max-width: 760px) {
+  .dashboard-receipts-profit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard-receipts-profit-grid > .report-panel {
+    height: auto;
+  }
+}
+
+html[data-admin-theme='light'] .manager-content .dashboard-monthly-chart__item > strong {
+  color: #237244;
+}
+
+html[data-admin-theme='light'] .manager-content .dashboard-monthly-chart__item > strong.is-negative {
+  color: #b93842;
+}
+
+html[data-admin-theme='dark'] .manager-content .dashboard-breakdown--vertical .dashboard-breakdown__track {
+  background: #26364b;
+}
+
+html[data-admin-theme='dark'] .manager-content .dashboard-monthly-chart__item > strong {
+  color: #77d49d;
+}
+
+html[data-admin-theme='dark'] .manager-content .dashboard-monthly-chart__item > strong.is-negative {
+  color: #ff858d;
 }

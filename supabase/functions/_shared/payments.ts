@@ -2,10 +2,12 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMercadoPagoAccessToken } from "./mercadopago.ts";
 import { requiredEnv } from "./http.ts";
 import {
+  estimateMercadoPagoFeeAmount,
   getMercadoPagoCollectorFeeAmount,
   type MercadoPagoFeeDetail,
 } from "./mercadoPagoFee.ts";
 import { findMatchingCardPayment } from "./card-payment-search.js";
+import { isPaymentExpired } from "./payment-expiration.js";
 
 export interface MercadoPagoPayment {
   id: number | string;
@@ -80,6 +82,40 @@ export interface BookingPayment {
   provider_payment_id: string | null;
   provider_preference_id?: string | null;
   checkout_token: string;
+}
+
+export async function expirePendingPaymentIfDue(
+  admin: SupabaseClient,
+  booking: BookingPayment,
+): Promise<string> {
+  if (
+    booking.payment_status !== "pending"
+    || !isPaymentExpired(booking.payment_expires_at)
+  ) {
+    return booking.payment_status;
+  }
+
+  const { data: expiredBooking, error: expireError } = await admin
+    .from("bookings")
+    .update({ payment_status: "expired" })
+    .eq("id", booking.id)
+    .eq("client_slug", booking.client_slug)
+    .eq("payment_status", "pending")
+    .lte("payment_expires_at", new Date().toISOString())
+    .select("payment_status")
+    .maybeSingle();
+  if (expireError) throw new Error("Could not expire the pending reservation.");
+  if (expiredBooking) return expiredBooking.payment_status;
+
+  const { data: currentBooking, error: readError } = await admin
+    .from("bookings")
+    .select("payment_status")
+    .eq("id", booking.id)
+    .eq("client_slug", booking.client_slug)
+    .maybeSingle();
+  if (readError) throw new Error("Could not read the reservation payment status.");
+  if (!currentBooking) throw new Error("Could not find the reservation to expire.");
+  return currentBooking.payment_status;
 }
 
 export async function fetchMercadoPagoPayment(
@@ -287,15 +323,34 @@ export async function reconcilePayment(
   }
 
   if (payment.status === "approved" && settled) {
-    const feeAmount = getMercadoPagoCollectorFeeAmount(payment.fee_details);
-    if (feeAmount !== null) {
-      const { error: feeSaveError } = await admin
+    const reportedFeeAmount = getMercadoPagoCollectorFeeAmount(payment.fee_details);
+    const estimatedFeeAmount = reportedFeeAmount === null
+      ? estimateMercadoPagoFeeAmount(
+        booking.payment_method,
+        paymentType,
+        Number(booking.payment_amount),
+      )
+      : null;
+    const feeUpdate = reportedFeeAmount !== null
+      ? {
+        mercadopago_fee_amount: reportedFeeAmount,
+        mercadopago_fee_estimated_amount: null,
+      }
+      : estimatedFeeAmount !== null
+        ? { mercadopago_fee_estimated_amount: estimatedFeeAmount }
+        : null;
+
+    if (feeUpdate) {
+      const feeSaveQuery = admin
         .from("bookings")
-        .update({ mercadopago_fee_amount: feeAmount })
+        .update(feeUpdate)
         .eq("id", booking.id)
         .eq("client_slug", booking.client_slug)
         .eq("provider_payment_id", paymentId)
         .eq("payment_status", "paid");
+      const { error: feeSaveError } = reportedFeeAmount === null
+        ? await feeSaveQuery.is("mercadopago_fee_amount", null)
+        : await feeSaveQuery;
       if (feeSaveError) throw new Error("Could not save the Mercado Pago payment fee.");
     }
   }

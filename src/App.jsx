@@ -14,6 +14,8 @@ import DashboardPage from './pages/DashboardPage';
 import MasterAdminPage from './pages/MasterAdminPage';
 import HomePage from './pages/HomePage';
 import CustomerPortalPage from './pages/CustomerPortalPage';
+import ManagerDataPage from './pages/ManagerDataPage';
+import ManagerCalendarPage from './pages/ManagerCalendarPage';
 import LoadingScreen from './components/LoadingScreen';
 import ManagementError from './components/ManagementError';
 import { MANAGER_SESSION_KEY } from './data/managerAuth';
@@ -80,7 +82,7 @@ function ManagementRoute({ clients, managerSlug, loading, onLogout, onClientUpda
   );
 }
 
-function DashboardRoute({ clients, managerSlug, loading }) {
+function DashboardRoute({ clients, managerSlug, loading, onLogout }) {
   const managerClient = clients.find((client) => client.slug === managerSlug);
 
   if (loading) return <LoadingScreen message="Conectando ao banco..." />;
@@ -88,7 +90,35 @@ function DashboardRoute({ clients, managerSlug, loading }) {
     return <Navigate to="/login" replace />;
   }
 
-  return <DashboardPage client={managerClient} />;
+  return <DashboardPage client={managerClient} onLogout={onLogout} />;
+}
+
+function ManagerDataRoute({ clients, managerSlug, loading, mode, onLogout }) {
+  const managerClient = clients.find((client) => client.slug === managerSlug);
+
+  if (loading) return <LoadingScreen message="Conectando ao banco..." />;
+  if (!managerClient) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <ManagerDataPage
+      client={managerClient}
+      mode={mode}
+      onLogout={onLogout}
+    />
+  );
+}
+
+function ManagerCalendarRoute({ clients, managerSlug, loading, onLogout }) {
+  const managerClient = clients.find((client) => client.slug === managerSlug);
+
+  if (loading) return <LoadingScreen message="Conectando ao banco..." />;
+  if (!managerClient) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <ManagerCalendarPage client={managerClient} onLogout={onLogout} />;
 }
 
 function App() {
@@ -181,7 +211,52 @@ function App() {
             />
           )}
         />
-        <Route path="/gerenciamento/dashboard" element={<DashboardRoute clients={clientsState.clients} managerSlug={managerSlug} loading={clientsState.loading} />} />
+        <Route
+          path="/gerenciamento/dashboard"
+          element={(
+            <DashboardRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              onLogout={() => setManagerSlug(null)}
+            />
+          )}
+        />
+        <Route
+          path="/gerenciamento/reservas"
+          element={(
+            <ManagerDataRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              mode="reservations"
+              onLogout={() => setManagerSlug(null)}
+            />
+          )}
+        />
+        <Route
+          path="/gerenciamento/passageiros"
+          element={(
+            <ManagerDataRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              mode="passengers"
+              onLogout={() => setManagerSlug(null)}
+            />
+          )}
+        />
+        <Route
+          path="/gerenciamento/calendario"
+          element={(
+            <ManagerCalendarRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              onLogout={() => setManagerSlug(null)}
+            />
+          )}
+        />
         <Route path="/gerenciamento/master" element={<MasterAdminPage />} />
         <Route path="/:clientSlug" element={<ClientRoute clients={clientsState.clients} loading={clientsState.loading} loadingError={clientsState.error} />} />
         <Route path="*" element={<Navigate to="/" replace />} />

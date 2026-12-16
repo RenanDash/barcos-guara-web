@@ -31,6 +31,16 @@ function preferenceHasExpectedBackUrls(
     && preference.back_urls?.failure === expectedBackUrls.failure;
 }
 
+function getHttpsImageUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function paymentResponse(
   booking: {
     id: string;
@@ -202,6 +212,21 @@ Deno.serve(async (request) => {
         if (typeof companyName !== "string" || !companyName.trim()) {
           throw new Error("Company name is not configured for checkout.");
         }
+        const imageType = normalizedBooking.kind === "tour" ? "tours" : normalizedBooking.kind;
+        const { data: scheduleRecord, error: scheduleError } = await admin
+          .from("schedules")
+          .select("config")
+          .eq("client_slug", clientSlug)
+          .maybeSingle();
+        if (scheduleError) {
+          console.error("Could not load the trip image for Mercado Pago checkout.", {
+            clientSlug,
+            error: scheduleError.message,
+          });
+        }
+        const pictureUrl = getHttpsImageUrl(
+          scheduleRecord?.config?.typeImages?.[imageType]?.imageUrl,
+        ) ?? getHttpsImageUrl(clientRecord.data?.image);
 
         const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
           method: "POST",
@@ -214,9 +239,11 @@ Deno.serve(async (request) => {
             items: [{
               id: bookingId,
               title: `Passagem náutica - ${companyName.trim()}`,
+              description: `www.taxinautico.com.br | ${normalizedBooking.route} | ${normalizedBooking.date} às ${normalizedBooking.departure}`,
               quantity: 1,
               unit_price: Number(hold.amount),
               currency_id: "BRL",
+              ...(pictureUrl ? { picture_url: pictureUrl } : {}),
             }],
             payer: {
               name: String(normalizedBooking.nome).trim(),
