@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import AccountMenu from '../components/AccountMenu';
 import BrandFooter from '../components/BrandFooter';
 import CustomerBottomNav from '../components/CustomerBottomNav';
 import LoadingScreen from '../components/LoadingScreen';
 import ManagementError from '../components/ManagementError';
+import SiteHeader from '../components/SiteHeader';
 import SectionHeading from '../components/SectionHeading';
 import { getCustomerSupabase } from '../data/supabase';
 import { isValidEmail, normalizeEmail } from '../data/inputMasks';
@@ -921,14 +922,12 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
       className="app-shell app-shell--customer"
       style={getPrimaryColorStyle(client?.primaryColor)}
     >
-      <header className="topbar">
-        <div className="container topbar__inner customer-topbar__inner">
-          <Link className="brand" to={clientHomePath}>
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-            {client?.name && <span className="brand__client-name">{client.name}</span>}
-          </Link>
-          {user && !isPasswordRecovery && (
+      <SiteHeader
+        brandTo={clientHomePath}
+        brandExtras={client?.name && <span className="brand__client-name">{client.name}</span>}
+        innerClassName="customer-topbar__inner"
+        actions={user && !isPasswordRecovery ? (
+          <>
             <AccountMenu
               name={userFirstName}
               onSignOut={signOut}
@@ -1000,9 +999,9 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                 </p>
               )}
             </AccountMenu>
-          )}
-        </div>
-      </header>
+          </>
+        ) : null}
+      />
 
       <main className="container management-page customer-portal-page">
         <section className="management-card">

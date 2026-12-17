@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import AccountMenu from './AccountMenu';
 import ManagementError from './ManagementError';
+import SiteHeader from './SiteHeader';
 import { updateManagerPassword } from '../data/supabaseData';
 
 function ManagerTopBar({ client, onLogout, profileRequested = 0 }) {
@@ -57,13 +57,12 @@ function ManagerTopBar({ client, onLogout, profileRequested = 0 }) {
 
   return (
     <>
-      <header className="topbar manager-topbar--desktop">
-        <div className="container topbar__inner customer-topbar__inner">
-          <Link className="brand" to="/gerenciamento">
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-          </Link>
-          <nav className="nav" aria-label="Conta do gerente">
+      <SiteHeader
+        brandTo="/gerenciamento"
+        className="manager-topbar"
+        innerClassName="customer-topbar__inner management-topbar__inner"
+        actions={(
+          <nav className="nav management-nav" aria-label="Conta do gerente">
             <AccountMenu
               name={client.name}
               onSignOut={onLogout}
@@ -84,8 +83,8 @@ function ManagerTopBar({ client, onLogout, profileRequested = 0 }) {
               </button>
             </AccountMenu>
           </nav>
-        </div>
-      </header>
+        )}
+      />
 
       <dialog
         className="booking-dialog booking-dialog--closable manager-password-dialog"

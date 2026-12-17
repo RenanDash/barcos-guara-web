@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
+import SiteHeader from '../components/SiteHeader';
 import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import {
@@ -253,14 +254,7 @@ function LoginPage({ clients, managerSlug, onLogin }) {
 
   return (
     <div className="app-shell">
-      <header className="topbar">
-        <div className="container topbar__inner">
-          <Link className="brand" to="/">
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-          </Link>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="container management-page">
         <section className="management-card login-card">

@@ -1455,10 +1455,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         <ManagerTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
         <div className="manager-shell manager-shell--operations">
           <ManagerSidebar
-            client={client}
             activeSection={isSettingsPage ? 'settings' : ''}
-            onLogout={handleLogout}
-            onProfile={openManagerProfile}
           />
           <main className="container management-page manager-content">
             <LoadingScreen message="Carregando dados..." inline />
@@ -1475,10 +1472,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
         <ManagerTopBar client={client} onLogout={handleLogout} profileRequested={profileRequested} />
         <div className="manager-shell manager-shell--operations">
           <ManagerSidebar
-            client={client}
             activeSection={isSettingsPage ? 'settings' : ''}
-            onLogout={handleLogout}
-            onProfile={openManagerProfile}
           />
           <main className="container management-page manager-content">
             <section className="management-card">
@@ -1787,10 +1781,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
 
       <div className="manager-shell manager-shell--operations">
         <ManagerSidebar
-          client={client}
           activeSection={activeManagerSection}
-          onLogout={handleLogout}
-          onProfile={openManagerProfile}
         />
         <main className="container management-page manager-content">
         {isSettingsPage ? (

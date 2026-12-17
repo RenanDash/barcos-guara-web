@@ -95,16 +95,20 @@ export async function getBookingsByTravelDate(clientSlug, startDate, endDate) {
 }
 
 export async function getUpcomingBookings(clientSlug, startDate, daysAhead = 14) {
-  const endDate = new Date(`${startDate}T00:00:00Z`);
-  endDate.setUTCDate(endDate.getUTCDate() + daysAhead);
-
-  return fetchAllSupabaseRows(() => getSupabase()
-    .from('bookings')
-    .select(OPERATION_FIELDS)
-    .eq('client_slug', clientSlug)
-    .gte('travel_date', startDate)
-    .lte('travel_date', endDate.toISOString().slice(0, 10))
-    .order('travel_date')
-    .order('departure')
-    .order('id'));
+  return fetchAllSupabaseRows(() => {
+    let query = getSupabase()
+      .from('bookings')
+      .select(OPERATION_FIELDS)
+      .eq('client_slug', clientSlug)
+      .gte('travel_date', startDate)
+      .order('travel_date')
+      .order('departure')
+      .order('id');
+    if (daysAhead !== null) {
+      const endDate = new Date(`${startDate}T00:00:00Z`);
+      endDate.setUTCDate(endDate.getUTCDate() + daysAhead);
+      query = query.lte('travel_date', endDate.toISOString().slice(0, 10));
+    }
+    return query;
+  });
 }

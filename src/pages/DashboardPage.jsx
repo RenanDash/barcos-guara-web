@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
 import ManagerTopBar from '../components/ManagerTopBar';
@@ -438,7 +438,7 @@ function DashboardPage({ client, onLogout }) {
     loading: true,
   });
   const [forecastDays, setForecastDays] = useState(30);
-  const [upcomingRevenueState, setUpcomingRevenueState] = useState({
+  const [allUpcomingRevenueState, setAllUpcomingRevenueState] = useState({
     bookings: [],
     error: '',
     loading: true,
@@ -586,21 +586,21 @@ function DashboardPage({ client, onLogout }) {
 
   useEffect(() => {
     let active = true;
-    setUpcomingRevenueState((current) => ({ ...current, loading: true, error: '' }));
-    getUpcomingBookings(client.slug, today, forecastDays - 1)
+    setAllUpcomingRevenueState((current) => ({ ...current, loading: true, error: '' }));
+    getUpcomingBookings(client.slug, today, null)
       .then((bookings) => {
-        if (active) setUpcomingRevenueState({ bookings, error: '', loading: false });
+        if (active) setAllUpcomingRevenueState({ bookings, error: '', loading: false });
       })
       .catch((error) => {
         if (active) {
-          setUpcomingRevenueState({ bookings: [], error: error.message, loading: false });
+          setAllUpcomingRevenueState({ bookings: [], error: error.message, loading: false });
         }
       });
 
     return () => {
       active = false;
     };
-  }, [client.slug, today, forecastDays, refreshKey]);
+  }, [client.slug, today, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -721,7 +721,11 @@ function DashboardPage({ client, onLogout }) {
   });
   const datedPaymentsByType = summarizePaymentsByType(paymentState.current);
   const paidTripsToRealize = summarizePaidTripsToRealize(paidTripsToRealizeState.bookings);
-  const upcomingRevenue = summarizeUpcomingRevenue(upcomingRevenueState.bookings);
+  const allUpcomingRevenue = summarizeUpcomingRevenue(allUpcomingRevenueState.bookings);
+  const forecastEndDate = addDays(today, forecastDays - 1);
+  const upcomingRevenue = summarizeUpcomingRevenue(
+    allUpcomingRevenueState.bookings.filter((booking) => booking.travel_date <= forecastEndDate),
+  );
   const paidBookingsToday = paidTripsToRealizeState.bookings.filter(
     (booking) => booking.travel_date === today && booking.payment_status === 'paid',
   );
@@ -881,6 +885,19 @@ function DashboardPage({ client, onLogout }) {
       icon: <><path d="M3 16h18l-2.5 4h-13L3 16Z" /><path d="M12 16V4l7 7h-7" /><path d="M5 13h3" /></>,
     },
     {
+      label: 'Faturamento das Próximas Viagens',
+      value: allUpcomingRevenueState.loading
+        ? 'Carregando'
+        : allUpcomingRevenueState.error
+          ? 'Indisponível'
+          : formatCents(allUpcomingRevenue.paidCents + allUpcomingRevenue.pendingCents),
+      detail: allUpcomingRevenueState.error
+        ? 'Não foi possível consultar as reservas futuras.'
+        : 'Pagamentos confirmados e pendentes ativos; viagens já realizadas ou canceladas não entram.',
+      variant: 'revenue',
+      icon: <><path d="M12 2v20M17 6.5c0-1.4-1.8-2.5-4-2.5s-4 1.1-4 2.5 1.4 2.2 4 2.7 4 1.3 4 2.8-1.8 2.5-4 2.5-4-1.1-4-2.5" /></>,
+    },
+    {
       label: 'Viagens de hoje',
       value: paidTripsToRealizeState.loading
         ? 'Carregando'
@@ -1016,59 +1033,13 @@ function DashboardPage({ client, onLogout }) {
       variant: 'customers',
       icon: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1" /><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14a5 5 0 0 1 3 4.6V20" /></>,
     },
-    {
-      label: 'Clientes recorrentes',
-      value: customerState.loading
-        ? 'Carregando'
-        : customerState.error
-          ? 'Indisponível'
-          : String(customerState.current.returningCustomers),
-      detail: customerState.error
-        ? 'Não foi possível calcular os clientes recorrentes.'
-        : 'Já tinham pago antes e voltaram a pagar no período (por email).',
-      comparison: !customerState.loading
-        && !customerState.error
-        && customerState.current
-        && customerState.previous
-        ? getMetricComparison(
-          customerState.current.returningCustomers,
-          customerState.previous.returningCustomers,
-          'count',
-          true,
-        )
-        : null,
-      variant: 'customers',
-      icon: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,
-    },
   ];
-  const attentionItems = [
-    !cancellationState.loading
-      && !cancellationState.error
-      && cancellationSummary.pending > 0
-      ? {
-        key: 'pending-refunds',
-        label: `${cancellationSummary.pending} solicitações de cancelamento ou reembolso aguardam ação no período selecionado.`,
-        to: '/gerenciamento?section=cancellation',
-        action: 'Revisar solicitações',
-      }
-      : null,
-    !paidTripsToRealizeState.loading
-      && !paidTripsToRealizeState.error
-      && paidTripsToRealize.trips > 0
-      ? {
-        key: 'upcoming-trips',
-        label: `${paidTripsToRealize.trips} viagens futuras têm pagamentos confirmados.`,
-        to: '/gerenciamento?section=trips',
-        action: 'Ver viagens',
-      }
-      : null,
-  ].filter(Boolean);
 
   return (
     <div className="app-shell manager-app-shell">
       <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell manager-shell--dashboard">
-          <ManagerSidebar client={client} onLogout={handleLogout} />
+          <ManagerSidebar />
           <main className="container reports-page dashboard-page manager-content">
           {logoutError && <ManagementError message={`Não foi possível sair da conta: ${logoutError}`} />}
           <div className="reports-page__title" id="dashboard-overview">
@@ -1095,7 +1066,7 @@ function DashboardPage({ client, onLogout }) {
                   || customerState.loading
                   || feeHistoryState.loading
                   || paidTripsToRealizeState.loading
-                  || upcomingRevenueState.loading
+                  || allUpcomingRevenueState.loading
                   || monthlyState.loading
                 }
               >
@@ -1176,6 +1147,7 @@ function DashboardPage({ client, onLogout }) {
         )}
 
         {(paymentState.error || expenseState.error || feeHistoryUnavailable || paidTripsToRealizeState.error
+          || allUpcomingRevenueState.error
           || monthlyState.error || cancellationState.error) && (
           <div className="dashboard-errors">
             {paymentState.error && (
@@ -1189,6 +1161,9 @@ function DashboardPage({ client, onLogout }) {
             )}
             {paidTripsToRealizeState.error && (
               <ManagementError message={`Não foi possível carregar as viagens pagas a realizar: ${paidTripsToRealizeState.error}`} />
+            )}
+            {allUpcomingRevenueState.error && (
+              <ManagementError message={`Não foi possível carregar o faturamento das próximas viagens: ${allUpcomingRevenueState.error}`} />
             )}
             {monthlyState.error && (
               <ManagementError message={`Não foi possível carregar o histórico mensal: ${monthlyState.error}`} />
@@ -1211,32 +1186,6 @@ function DashboardPage({ client, onLogout }) {
           ))}
         </section>
 
-        <section className="manager-attention-panel" aria-labelledby="manager-attention-title">
-          <div className="manager-attention-panel__heading">
-            <div>
-              <span className="manager-eyebrow">OPERAÇÃO</span>
-              <h2 id="manager-attention-title">Atenção necessária</h2>
-            </div>
-            <p>Alertas baseados nos registros disponíveis para a empresa.</p>
-          </div>
-          {cancellationState.loading || paidTripsToRealizeState.loading ? (
-            <p role="status">Verificando solicitações e próximas viagens...</p>
-          ) : attentionItems.length > 0 ? (
-            <ul className="manager-attention-list">
-              {attentionItems.map((item) => (
-                <li key={item.key}>
-                  <span>{item.label}</span>
-                  <Link to={item.to}>{item.action} <span aria-hidden="true">→</span></Link>
-                </li>
-              ))}
-            </ul>
-          ) : cancellationState.error || paidTripsToRealizeState.error ? (
-            <p>Não foi possível verificar todas as fontes de atenção. Consulte os erros de carregamento abaixo.</p>
-          ) : (
-            <p>Nenhum item de atenção foi identificado nas fontes consultadas para este período.</p>
-          )}
-        </section>
-
         <section className="manager-forecast-panel" aria-labelledby="manager-forecast-title">
           <div className="manager-forecast-panel__heading">
             <div>
@@ -1256,10 +1205,10 @@ function DashboardPage({ client, onLogout }) {
               </select>
             </label>
           </div>
-          {upcomingRevenueState.loading ? (
+          {allUpcomingRevenueState.loading ? (
             <p role="status">Calculando reservas futuras...</p>
-          ) : upcomingRevenueState.error ? (
-            <ManagementError message={`Não foi possível calcular a previsão: ${upcomingRevenueState.error}`} />
+          ) : allUpcomingRevenueState.error ? (
+            <ManagementError message={`Não foi possível calcular a previsão: ${allUpcomingRevenueState.error}`} />
           ) : (
             <>
               <div className="manager-forecast-metrics">

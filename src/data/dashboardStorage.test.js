@@ -242,6 +242,39 @@ test('upcoming revenue separates received and active pending amounts', () => {
   });
 });
 
+test('upcoming revenue excludes cancelled, expired, and departed bookings', () => {
+  const now = new Date('2026-12-13T12:00:00.000Z').getTime();
+  const summary = summarizeUpcomingRevenue([
+    {
+      payment_status: 'paid',
+      travel_date: '2026-12-14',
+      departure: '09:00',
+      payment_amount: 80,
+    },
+    {
+      payment_status: 'cancelled',
+      travel_date: '2026-12-15',
+      departure: '10:00',
+      payment_amount: 100,
+    },
+    {
+      payment_status: 'pending',
+      payment_expires_at: '2026-12-13T11:00:00.000Z',
+      travel_date: '2026-12-16',
+      departure: '10:00',
+      payment_amount: 40,
+    },
+    {
+      payment_status: 'paid',
+      travel_date: '2026-12-13',
+      departure: '08:00',
+      payment_amount: 60,
+    },
+  ], now);
+
+  assert.equal(summary.paidCents + summary.pendingCents, 8000);
+});
+
 test('paid trips to realize include only future paid departures and aggregate passengers and value', () => {
   const now = new Date('2026-12-13T20:00:00.000Z');
   const summary = summarizePaidTripsToRealize([

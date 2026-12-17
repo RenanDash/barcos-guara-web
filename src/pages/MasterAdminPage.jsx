@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ManagementError from '../components/ManagementError';
+import SiteHeader from '../components/SiteHeader';
 import useAdminTheme from '../hooks/useAdminTheme';
 import { masterAdminRequest } from '../data/masterAdmin';
 import { signOutManager } from '../data/supabaseData';
@@ -528,7 +529,7 @@ function MasterAdminPage() {
     <div className="master-shell" data-admin-theme={theme}>
       <aside className="master-sidebar">
         <a className="master-brand" href="/" aria-label="Táxi Náutico">
-          <span className="master-brand__mark">TN</span>
+          <span className="master-brand__mark">⚓︎</span>
           <span><strong>Táxi Náutico</strong><small>MASTER CONSOLE</small></span>
         </a>
         <nav className="master-nav" aria-label="Menu MASTER">
@@ -551,17 +552,23 @@ function MasterAdminPage() {
       </aside>
 
       <main className="master-main">
-        <header className="master-topbar">
-          <div>
-            <span className="master-eyebrow">Administração da plataforma</span>
-            <h1>{sectionName}</h1>
-          </div>
-          <div className="master-topbar__actions">
-            <button className="button button--secondary" type="button" onClick={exportCurrent}>Exportar CSV</button>
-            <button className="button button--secondary" type="button" onClick={() => window.print()}>Salvar PDF</button>
-            <span className="master-secure-badge"><span /> MASTER</span>
-          </div>
-        </header>
+        <SiteHeader
+          className="master-topbar"
+          innerClassName="master-topbar__inner"
+          actions={(
+            <div className="master-topbar__content">
+              <div>
+                <span className="master-eyebrow">Administração da plataforma</span>
+                <h1>{sectionName}</h1>
+              </div>
+              <div className="master-topbar__actions">
+                <button className="button button--secondary" type="button" onClick={exportCurrent}>Exportar CSV</button>
+                <button className="button button--secondary" type="button" onClick={() => window.print()}>Salvar PDF</button>
+                <span className="master-secure-badge"><span /> MASTER</span>
+              </div>
+            </div>
+          )}
+        />
 
         <section className="master-content">
           {error && <ManagementError message={error} />}

@@ -143,10 +143,13 @@ function ManagerDataPage({ client, mode, onLogout }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(mode !== 'passengers');
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [search, setSearch] = useState('');
+  const [submittedSearch, setSubmittedSearch] = useState('');
+  const [searchRequestKey, setSearchRequestKey] = useState(0);
+  const [hasSearched, setHasSearched] = useState(false);
   const [dateFilter, setDateFilter] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const searchInputRef = useRef(null);
@@ -156,7 +159,11 @@ function ManagerDataPage({ client, mode, onLogout }) {
     : 'reservations';
 
   useEffect(() => {
+    if (isPassengersPage && searchRequestKey === 0) return undefined;
+
     let active = true;
+    setLoading(true);
+    setError('');
     getBookings(client.slug)
       .then((items) => {
         if (active) {
@@ -174,7 +181,7 @@ function ManagerDataPage({ client, mode, onLogout }) {
     return () => {
       active = false;
     };
-  }, [client.slug]);
+  }, [client.slug, isPassengersPage, searchRequestKey]);
 
   useEffect(() => {
     if (!bookings.some((booking) => (
@@ -193,9 +200,10 @@ function ManagerDataPage({ client, mode, onLogout }) {
     }
   }, [location.search]);
 
+  const appliedSearch = isPassengersPage ? submittedSearch : search;
   const filteredBookings = useMemo(() => {
-    const normalized = normalizeSearch(search);
-    const digits = normalizePhone(search);
+    const normalized = normalizeSearch(appliedSearch);
+    const digits = normalizePhone(appliedSearch);
     return bookings.filter((booking) => {
       const matchesText = !normalized
         || normalizeSearch([
@@ -214,7 +222,7 @@ function ManagerDataPage({ client, mode, onLogout }) {
       const matchesPayment = paymentFilter === 'all' || paymentStatus === paymentFilter;
       return matchesText && matchesDate && matchesPayment;
     });
-  }, [bookings, dateFilter, now, paymentFilter, search]);
+  }, [appliedSearch, bookings, dateFilter, now, paymentFilter]);
 
   const passengerDirectory = useMemo(() => (
     makePassengerDirectory(filteredBookings)
@@ -231,12 +239,26 @@ function ManagerDataPage({ client, mode, onLogout }) {
     }
   };
 
+  const handleSearchSubmit = (event) => {
+    event.preventDefault();
+    if (isPassengersPage) {
+      setSubmittedSearch(search);
+      setHasSearched(true);
+      setSearchRequestKey((current) => current + 1);
+    }
+  };
+
+  const clearPassengerSearch = () => {
+    setSearch('');
+    setSubmittedSearch('');
+  };
+
   if (loading) {
     return (
       <div className="app-shell manager-app-shell">
         <ManagerTopBar client={client} onLogout={handleLogout} />
         <div className="manager-shell">
-          <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
+          <ManagerSidebar activeSection={activeSection} />
           <main className="manager-content">
             <LoadingScreen message="Carregando dados da empresa..." inline />
           </main>
@@ -249,7 +271,7 @@ function ManagerDataPage({ client, mode, onLogout }) {
     <div className="app-shell manager-app-shell">
       <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell">
-        <ManagerSidebar client={client} activeSection={activeSection} onLogout={handleLogout} />
+        <ManagerSidebar activeSection={activeSection} />
         <main className="manager-content manager-data-page">
           <header className="manager-page-heading">
           <div>
@@ -272,7 +294,7 @@ function ManagerDataPage({ client, mode, onLogout }) {
           </Link>
           </header>
 
-        <section className="manager-data-panel" aria-label="Filtros">
+        <form className="manager-data-panel" aria-label="Filtros" onSubmit={handleSearchSubmit}>
           <label>
             Pesquisar por nome, telefone, rota ou código
             <input
@@ -280,9 +302,23 @@ function ManagerDataPage({ client, mode, onLogout }) {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Digite para filtrar"
+              placeholder={isPassengersPage ? 'Digite e clique em Buscar' : 'Digite para filtrar'}
             />
           </label>
+          {isPassengersPage && (
+            <div className="manager-data-panel__actions">
+              <button className="button button--primary" type="submit">Buscar</button>
+              {(search || submittedSearch) && (
+                <button
+                  className="button button--secondary"
+                  type="button"
+                  onClick={clearPassengerSearch}
+                >
+                  Limpar
+                </button>
+              )}
+            </div>
+          )}
           {!isPassengersPage && (
             <>
               <label>
@@ -305,13 +341,23 @@ function ManagerDataPage({ client, mode, onLogout }) {
               </label>
             </>
           )}
-        </section>
+        </form>
 
         {error && <ManagementError message={`Não foi possível carregar os dados: ${error}`} />}
         {!error && (isPassengersPage ? passengerDirectory.length === 0 : filteredBookings.length === 0) && (
           <section className="manager-data-empty" role="status">
-            <strong>{search || dateFilter || paymentFilter !== 'all' ? 'Nenhum resultado encontrado' : 'Ainda não há dados para exibir'}</strong>
-            <span>As informações desta área são formadas a partir das reservas registradas.</span>
+            <strong>
+              {isPassengersPage && !hasSearched
+                ? 'Faça uma busca para consultar passageiros'
+                : appliedSearch || dateFilter || paymentFilter !== 'all'
+                  ? 'Nenhum resultado encontrado'
+                  : 'Ainda não há dados para exibir'}
+            </strong>
+            <span>
+              {isPassengersPage && !hasSearched
+                ? 'Os passageiros serão carregados após clicar em Buscar.'
+                : 'As informações desta área são formadas a partir das reservas registradas.'}
+            </span>
           </section>
         )}
 

@@ -205,6 +205,19 @@
   gap: 8px;
 }
 
+.master-topbar__inner {
+  flex-wrap: nowrap;
+}
+
+.master-topbar__content {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
 .master-topbar__actions .button {
   min-height: 36px;
   padding: 0 12px;
@@ -911,6 +924,16 @@
 @media (max-width: 620px) {
   .master-topbar {
     align-items: flex-start;
+  }
+
+  .master-topbar__inner {
+    align-items: flex-start;
+  }
+
+  .master-topbar__content {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
   }
 
   .master-topbar__actions {

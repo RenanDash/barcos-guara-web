@@ -1,5 +1,4 @@
 import { Link, useLocation } from 'react-router-dom';
-import AccountMenu from './AccountMenu';
 import useAdminTheme from '../hooks/useAdminTheme';
 
 const navigationItems = [
@@ -52,89 +51,12 @@ const navigationItems = [
   },
 ];
 
-const mobileNavigationItems = [
-  {
-    key: 'home',
-    label: 'Início',
-    to: '/gerenciamento',
-    icon: <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" />,
-  },
-  {
-    key: 'passengers',
-    label: 'Passageiros',
-    to: '/gerenciamento/passageiros',
-    icon: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-1a6 6 0 0 1 12 0v1m2-11a3 3 0 0 1 0 6m1 2a5 5 0 0 1 3 4" /></>,
-  },
-  {
-    key: 'dashboard',
-    label: 'Dashboard',
-    to: '/gerenciamento/dashboard',
-    icon: <><path d="M4 19V5m0 14h17" /><path d="m7 15 4-4 3 2 5-6" /><circle cx="7" cy="15" r="1" /><circle cx="11" cy="11" r="1" /><circle cx="14" cy="13" r="1" /><circle cx="19" cy="7" r="1" /></>,
-  },
-  {
-    key: 'more',
-    label: 'Mais',
-    to: '/gerenciamento?section=more',
-    icon: <path d="M12 5v14M5 12h14" />,
-  },
-];
-
 const mobileMoreItems = navigationItems.filter((item) => (
   ['calendar', 'reservations']
     .includes(item.key)
 ));
 
-const whatsappSettingsItem = {
-  key: 'whatsapp',
-  label: 'WhatsApp',
-  to: '/gerenciamento?section=whatsapp',
-  icon: <><path d="M20 11.5a8.5 8.5 0 0 1-12.5 7.5L4 20l.9-4A8.5 8.5 0 1 1 20 11.5Z" /><path d="M8.5 8.5c.3 2.5 2.5 4.7 5 5" /></>,
-};
-
-const configurationItems = [
-  {
-    ...navigationItems.find((item) => item.key === 'settings'),
-    key: 'registration',
-    activeKey: 'registration',
-    label: 'Cadastro',
-  },
-  whatsappSettingsItem,
-  {
-    key: 'mercado-pago',
-    activeKey: 'mercado-pago',
-    label: 'Mercado Pago',
-    to: '/gerenciamento?section=mercado-pago',
-    icon: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
-  },
-  {
-    key: 'primary-color',
-    activeKey: 'primary-color',
-    label: 'Cor',
-    to: '/gerenciamento?section=primary-color',
-    icon: <><circle cx="12" cy="12" r="8" /><path d="M12 4v16" /></>,
-  },
-  {
-    key: 'promotions',
-    activeKey: 'promotions',
-    label: 'Promoções e cupons',
-    to: '/gerenciamento?section=promotions',
-    icon: <><path d="M3 8V4h4l13 13-4 4L3 8Z" /><circle cx="6.5" cy="6.5" r=".7" /></>,
-  },
-  {
-    key: 'cancellations',
-    activeKey: 'cancellations',
-    label: 'Cancelamentos e reembolsos',
-    to: '/gerenciamento?section=cancellation',
-    icon: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5m3.5-1v5l3 2" /></>,
-  },
-];
-
-function ManagerSidebar({
-  client,
-  activeSection,
-  onLogout,
-  onProfile,
-}) {
+function ManagerSidebar({ activeSection }) {
   const location = useLocation();
   useAdminTheme();
 
@@ -149,22 +71,6 @@ function ManagerSidebar({
     }
     return false;
   };
-  const isMobileMorePage = location.pathname === '/gerenciamento'
-    && new URLSearchParams(location.search).get('section') === 'more';
-  const isSettingsPage = location.pathname === '/gerenciamento'
-    && new URLSearchParams(location.search).get('section') === 'settings';
-  const isMobileMoreActive = isMobileMorePage
-    || isSettingsPage
-    || [...mobileMoreItems, ...configurationItems].some(isActive);
-  const activeMobileNavigationKey = isMobileMoreActive
-    ? 'more'
-    : ['passengers', 'search'].includes(activeSection)
-      ? 'passengers'
-      : location.pathname === '/gerenciamento/dashboard'
-        ? 'dashboard'
-        : location.pathname === '/gerenciamento'
-          ? 'home'
-          : '';
   const renderNavigationLink = (item) => {
     const active = isActive(item);
     return (
@@ -183,62 +89,11 @@ function ManagerSidebar({
   };
 
   return (
-    <>
-      <header className="topbar management-topbar manager-topbar--mobile">
-        <div className="container topbar__inner management-topbar__inner">
-          <Link className="brand" to="/gerenciamento">
-            <span className="brand__mark">⚓</span>
-            <span>Táxi Náutico</span>
-          </Link>
-          <nav className="nav management-nav" aria-label="Conta do gerente">
-            <AccountMenu
-              name={client.name}
-              onSignOut={onLogout}
-              closeOnAction
-              signOutLabel="Sair da conta"
-            >
-              {onProfile ? (
-                <button className="account-menu__action" type="button" onClick={onProfile}>
-                  Trocar senha
-                </button>
-              ) : (
-                <Link className="account-menu__action" to="/gerenciamento?section=profile">
-                  Trocar senha
-                </Link>
-              )}
-            </AccountMenu>
-          </nav>
-        </div>
-      </header>
-
-      <aside className="manager-sidebar" aria-label="Navegação do gerente">
-        <nav className="manager-sidebar__nav">
-          {navigationItems.map((item) => renderNavigationLink(item))}
-        </nav>
-      </aside>
-
-      <nav
-        className="management-shortcuts dashboard-bottom-nav manager-mobile-bottom-nav"
-        aria-label="Navegação do gerente"
-      >
-        {mobileNavigationItems.map((item) => {
-          const active = item.key === activeMobileNavigationKey;
-          return (
-            <Link
-              className={`management-shortcut${active ? ' dashboard-bottom-nav__active' : ''}`}
-              to={item.to}
-              key={item.key}
-              aria-current={active ? 'page' : undefined}
-            >
-              <span className="management-shortcut__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">{item.icon}</svg>
-              </span>
-              <span className="management-shortcut__title">{item.label}</span>
-            </Link>
-          );
-        })}
+    <aside className="manager-sidebar" aria-label="Navegação do gerente">
+      <nav className="manager-sidebar__nav">
+        {navigationItems.map((item) => renderNavigationLink(item))}
       </nav>
-    </>
+    </aside>
   );
 }
 
@@ -264,18 +119,6 @@ export function ManagerMoreContent() {
         <h2 id="manager-more-areas-title">Outras áreas</h2>
         <div className="management-settings-grid">
           {mobileMoreItems.map((item) => renderCard(item, `Acessar ${item.label.toLowerCase()}`))}
-        </div>
-      </section>
-      <section
-        className="manager-more-page__section"
-        aria-labelledby="manager-more-settings-title"
-      >
-        <h2 id="manager-more-settings-title">Configurações</h2>
-        <div className="management-settings-grid">
-          {renderCard(
-            navigationItems.find((item) => item.key === 'settings'),
-            'Cadastro, WhatsApp, Mercado Pago, cor, promoções e reembolsos',
-          )}
         </div>
       </section>
     </section>

@@ -334,7 +334,7 @@ function ManagerCalendarPage({ client, onLogout }) {
       <div className="manager-app-shell">
         <ManagerTopBar client={client} onLogout={handleLogout} />
         <div className="manager-shell">
-          <ManagerSidebar client={client} activeSection="calendar" onLogout={handleLogout} />
+          <ManagerSidebar activeSection="calendar" />
           <main className="manager-content">
             {logoutError && <ManagementError message={`Não foi possível sair da conta: ${logoutError}`} />}
             <LoadingScreen message="Carregando calendário da empresa..." inline />
@@ -348,7 +348,7 @@ function ManagerCalendarPage({ client, onLogout }) {
     <div className="manager-app-shell">
       <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell">
-        <ManagerSidebar client={client} activeSection="calendar" onLogout={handleLogout} />
+        <ManagerSidebar activeSection="calendar" />
         <main className="manager-content manager-calendar-page">
           {logoutError && <ManagementError message={`Não foi possível sair da conta: ${logoutError}`} />}
           <header className="manager-page-heading">

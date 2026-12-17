@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import BrandFooter from '../components/BrandFooter';
 import HomeBottomNav from '../components/HomeBottomNav';
 import ManagementError from '../components/ManagementError';
+import SiteHeader from '../components/SiteHeader';
 import SectionHeading from '../components/SectionHeading';
 import homePromoImage from '../assets/home-promo.webp';
 import passengerBoatImage from '../assets/passenger-boat.webp';
@@ -22,13 +23,9 @@ function HomePage({ clients, clientsError = '' }) {
 
   return (
     <div className="app-shell app-shell--customer app-shell--home">
-      <header className="topbar">
-        <div className="container topbar__inner">
-          <div className="brand">
-            <div className="brand__mark">⚓︎</div>
-            <span>Táxi Náutico</span>
-          </div>
-          <nav className="nav">
+      <SiteHeader
+        actions={(
+          <nav className="nav" aria-label="Navegação principal">
             <Link to="/" onClick={() => setActiveTab('home')}>Início</Link>
             {clients.map((client) => (
               <Link to={`/${client.slug}`} key={client.slug}>{client.name}</Link>
@@ -37,8 +34,8 @@ function HomePage({ clients, clientsError = '' }) {
               Gerenciamento
             </Link>
           </nav>
-        </div>
-      </header>
+        )}
+      />
 
       <main className="home-page">
         {activeTab === 'home' ? (

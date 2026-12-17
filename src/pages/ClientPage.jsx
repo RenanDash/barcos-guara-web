@@ -42,6 +42,7 @@ import { readCustomerProfile, saveCustomerProfile } from '../data/customerProfil
 import BrandFooter from '../components/BrandFooter';
 import CustomerBottomNav from '../components/CustomerBottomNav';
 import LoadingScreen from '../components/LoadingScreen';
+import SiteHeader from '../components/SiteHeader';
 import ManagementError from '../components/ManagementError';
 import SectionHeading from '../components/SectionHeading';
 import {
@@ -1140,20 +1141,18 @@ function ClientPage({ client, initialClientLoading = false }) {
 
   return (
     <div className="app-shell app-shell--customer" style={getPrimaryColorStyle(client.primaryColor)}>
-      <header className="topbar">
-        <div className="container topbar__inner">
-          <Link className="brand" to={`/${client.slug}`}>
-            <span className="brand__mark">⚓︎</span>
-            <span>Táxi Náutico</span>
-            <span className="brand__client-name">{client.name}</span>
-          </Link>
-          <nav className="nav">
+      <SiteHeader
+        brandTo={`/${client.slug}`}
+        brandExtras={<span className="brand__client-name">{client.name}</span>}
+        innerClassName="customer-topbar__inner"
+        actions={(
+          <nav className="nav" aria-label="Navegação do passageiro">
             <Link to={`/minhas-passagens?client=${encodeURIComponent(client.slug)}`}>
               Minhas passagens
             </Link>
           </nav>
-        </div>
-      </header>
+        )}
+      />
 
       <main className="container client-page">
         <section className="destination-grid" aria-label={`Viagens disponíveis para ${client.name}`}>
