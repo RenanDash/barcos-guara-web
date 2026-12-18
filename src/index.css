@@ -5106,10 +5106,12 @@ button.boat-seat:hover {
 .dashboard-metric__top {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 9px;
   color: var(--muted);
   font-size: 0.86rem;
   font-weight: 650;
+  text-align: center;
 }
 
 .dashboard-metric__icon {
@@ -5136,6 +5138,7 @@ button.boat-seat:hover {
   overflow-wrap: anywhere;
   font-size: clamp(1.35rem, 2.3vw, 1.8rem);
   letter-spacing: -0.04em;
+  text-align: center;
 }
 
 .dashboard-metric > small {
@@ -6370,10 +6373,12 @@ button.boat-seat:hover {
   }
 
   .dashboard-metric__top {
-    align-items: flex-start;
+    align-items: center;
+    justify-content: center;
     gap: 6px;
     font-size: 0.76rem;
     line-height: 1.25;
+    text-align: center;
   }
 
   .dashboard-metric__icon {

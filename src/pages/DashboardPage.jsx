@@ -1257,6 +1257,24 @@ function DashboardPage({ client, onLogout }) {
             </p> */}
           </section>
 
+          {/* <section className="report-panel" id="dashboard-reports">
+            <div className="section-head">
+              <SectionHeading
+                label="Evolução da margem sobre a receita líquida"
+                info="Margem é o lucro operacional estimado dividido pela receita líquida, por período."
+              >
+                Margem de lucro
+              </SectionHeading>
+            </div>
+            {loadingDashboard ? (
+              <p className="dashboard-empty" role="status">Calculando margem...</p>
+            ) : unavailableDashboard ? (
+              <p className="dashboard-empty">Dados indisponíveis.</p>
+            ) : (
+              <DashboardMarginChart items={trendItems} />
+            )}
+          </section> */}
+
           <div className="dashboard-receipts-profit-grid">
             <section className="report-panel">
               <div className="section-head">
@@ -1277,7 +1295,7 @@ function DashboardPage({ client, onLogout }) {
               ) : (
                 <BreakdownChart
                   items={datedPaymentsByType.map((item) => ({
-                    label: `${PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType} · ${item.passengers} passagens`,
+                    label: PAYMENT_TYPE_LABELS[item.paymentType] ?? item.paymentType,
                     value: item.amountCents,
                     displayValue: item.passengers > 0
                       && item.passengersWithoutAmount === item.passengers
