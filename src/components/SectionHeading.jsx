@@ -13,6 +13,7 @@ function SectionHeading({
   label,
   children,
   info,
+  showInfo = true,
   usePortal = true,
 }) {
   const infoId = useId();
@@ -91,44 +92,48 @@ function SectionHeading({
   return (
     <div className="section-head__title-row">
       <Heading id={id}>{children}</Heading>
-      <button
-        className="section-info__trigger"
-        type="button"
-        ref={triggerRef}
-        aria-label={`Mostrar informação sobre ${label}`}
-        aria-expanded={isInfoOpen}
-        aria-describedby={isInfoOpen ? infoId : undefined}
-        onClick={() => setIsInfoOpen((isOpen) => !isOpen)}
-      >
-        <svg className="section-info__icon" viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 11v5" />
-          <circle className="section-info__icon-dot" cx="12" cy="7.5" r="0.7" />
-        </svg>
-      </button>
-      {isInfoOpen && (usePortal
-        ? createPortal(
-          <div
-            className="section-info__content"
-            id={infoId}
-            ref={contentRef}
-            role="tooltip"
-            style={contentStyle}
+      {showInfo && (
+        <>
+          <button
+            className="section-info__trigger"
+            type="button"
+            ref={triggerRef}
+            aria-label={`Mostrar informação sobre ${label}`}
+            aria-expanded={isInfoOpen}
+            aria-describedby={isInfoOpen ? infoId : undefined}
+            onClick={() => setIsInfoOpen((isOpen) => !isOpen)}
           >
-            {info}
-          </div>,
-          document.body,
-        )
-        : (
-          <div
-            className="section-info__content section-info__content--local"
-            id={infoId}
-            ref={contentRef}
-            role="tooltip"
-          >
-            {info}
-          </div>
-        ))}
+            <svg className="section-info__icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5" />
+              <circle className="section-info__icon-dot" cx="12" cy="7.5" r="0.7" />
+            </svg>
+          </button>
+          {isInfoOpen && (usePortal
+            ? createPortal(
+              <div
+                className="section-info__content"
+                id={infoId}
+                ref={contentRef}
+                role="tooltip"
+                style={contentStyle}
+              >
+                {info}
+              </div>,
+              document.body,
+            )
+            : (
+              <div
+                className="section-info__content section-info__content--local"
+                id={infoId}
+                ref={contentRef}
+                role="tooltip"
+              >
+                {info}
+              </div>
+            ))}
+        </>
+      )}
     </div>
   );
 }

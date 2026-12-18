@@ -154,12 +154,12 @@ function DashboardMetric({ label, value, detail, comparison, variant = 'neutral'
         <span>{label}</span>
       </div>
       <strong>{value}</strong>
-      {detail && <small>{detail}</small>}
-      {comparison && (
+      {/* {detail && <small>{detail}</small>} */}
+      {/* {comparison && (
         <small className={`dashboard-metric__comparison dashboard-metric__comparison--${comparison.tone}`}>
           <span aria-hidden="true">{comparison.arrow}</span> {comparison.label}
         </small>
-      )}
+      )} */}
     </article>
   );
 }
@@ -267,14 +267,15 @@ function MonthlyProfitPanel({ state }) {
       <div className="section-head">
         <SectionHeading
           label="Lucro operacional por mês (estimado)"
-          info="Receita confirmada líquida das devoluções registradas, menos despesas pontuais, recorrências estimadas e tarifas reais informadas pelo Mercado Pago. Tarifas ausentes não são estimadas; nesses meses, o resultado é parcial."
+          showInfo={false}
         >
+          {/* info="Receita confirmada líquida das devoluções registradas, menos despesas pontuais, recorrências estimadas e tarifas reais informadas pelo Mercado Pago. Tarifas ausentes não são estimadas; nesses meses, o resultado é parcial." */}
           Lucro por mês
         </SectionHeading>
       </div>
-      <p className="dashboard-payment-report__period">
+      {/* <p className="dashboard-payment-report__period">
         Últimos 12 meses · mês atual até hoje · valores em reais
-      </p>
+      </p> */}
       {state.error ? (
         <ManagementError message={`Não foi possível calcular o lucro mensal: ${state.error}`} />
       ) : state.loading ? (
@@ -324,7 +325,24 @@ function MonthlyProfitPanel({ state }) {
           })}
         </div>
       )}
-      {!state.loading && !state.error && itemsWithUnavailableFees.length > 0 && (
+      {!state.loading && !state.error && (
+        <>
+          {/* <p className="dashboard-chart-note">
+            Verde indica lucro e vermelho, prejuízo. Meses sem dados são ocultados. Devoluções confirmadas reduzem a receita no mês da devolução. Pagamentos sem data não são atribuídos; impostos e custos não cadastrados ficam de fora.
+          </p>
+          {state.items.some((item) => item.passengersWithoutAmount > 0) && (
+            <p className="dashboard-chart-note">
+              Pagamentos sem valor registrado não entram na receita mensal.
+            </p>
+          )}
+          {state.items.some((item) => item.feeUnavailableTransactions > 0) && (
+            <p className="dashboard-chart-note">
+              Alguns pagamentos não têm dados suficientes para calcular a tarifa.
+            </p>
+          )} */}
+        </>
+      )}
+      {/* {!state.loading && !state.error && itemsWithUnavailableFees.length > 0 && (
         <p className="dashboard-chart-note" role="status">
           Tarifas ausentes não são estimadas nem descontadas; o resultado é parcial nesses meses.
           Despesas registradas e tarifas reais descontadas:{' '}
@@ -332,7 +350,7 @@ function MonthlyProfitPanel({ state }) {
             `${item.label}: despesas ${formatCents(item.expenseCents)}; tarifas ${formatCents(item.mercadoPagoFeeCents)} (${item.feeUnavailableTransactions} sem valor real)`
           )).join(' · ')}.
         </p>
-      )}
+      )} */}
     </section>
   );
 }
@@ -997,8 +1015,9 @@ function DashboardPage({ client, onLogout }) {
               <SectionHeading
                 as="h1"
                 label={`Visão geral de ${client.name}`}
-                info="Indicadores financeiros e operacionais calculados a partir dos pagamentos confirmados, despesas cadastradas e devoluções registradas."
+                showInfo={false}
               >
+                {/* info="Indicadores financeiros e operacionais calculados a partir dos pagamentos confirmados, despesas cadastradas e devoluções registradas." */}
                 Visão geral
               </SectionHeading>
             </div>
@@ -1099,19 +1118,20 @@ function DashboardPage({ client, onLogout }) {
           />
         )}
 
-        {!paymentState.loading && !paymentState.error && paymentSummary.passengersWithoutAmount > 0 && (
+        {/* {!paymentState.loading && !paymentState.error && paymentSummary.passengersWithoutAmount > 0 && (
           <p className="dashboard-data-notice" role="status">
             {paymentSummary.passengersWithoutAmount} passagens pagas no período não têm valor registrado;
             {' '}elas contam na quantidade, mas não na receita nem no ticket médio.
           </p>
-        )}
+        )} */}
 
         <section className="report-panel dashboard-finance-panel" id="dashboard-finance">
           <div className="section-head">
             <SectionHeading
               label="Receita, despesas e lucro"
-              info="A receita líquida desconta devoluções confirmadas. O lucro estimado também desconta despesas cadastradas e tarifas do Mercado Pago."
+              showInfo={false}
             >
+              {/* info="A receita líquida desconta devoluções confirmadas. O lucro estimado também desconta despesas cadastradas e tarifas do Mercado Pago." */}
               Evolução financeira
             </SectionHeading>
           </div>
@@ -1136,7 +1156,7 @@ function DashboardPage({ client, onLogout }) {
               emptyLabel="Evolução financeira do período"
             />
           )}
-          <p className="dashboard-chart-note">
+          {/* <p className="dashboard-chart-note">
             Valores negativos aparecem em vermelho. Passe o cursor sobre as barras para consultar os valores.
           </p>
           {trendItems.some((item) => item.feeUnavailableTransactions > 0) && (
@@ -1144,6 +1164,7 @@ function DashboardPage({ client, onLogout }) {
               O lucro não é exibido nos períodos com tarifas reais do Mercado Pago não informadas.
             </p>
           )}
+          */}
         </section>
 
         <div className="reports-grid">
@@ -1151,8 +1172,9 @@ function DashboardPage({ client, onLogout }) {
             <div className="section-head">
               <SectionHeading
                 label="Vendas e solicitações de cancelamento"
-                info="Vendas contam reservas com pagamento confirmado; cancelamentos contam solicitações concluídas, e pendentes são exibidos separadamente."
+                showInfo={false}
               >
+                {/* info="Vendas contam reservas com pagamento confirmado; cancelamentos contam solicitações concluídas, e pendentes são exibidos separadamente." */}
                 Vendas e cancelamentos
               </SectionHeading>
             </div>
@@ -1178,8 +1200,9 @@ function DashboardPage({ client, onLogout }) {
             <div className="section-head">
               <SectionHeading
                 label="Despesas por categoria"
-                info="Soma das despesas cadastradas na categoria Taxas e das tarifas reais informadas pelo Mercado Pago no período selecionado."
+                showInfo={false}
               >
+                {/* info="Soma das despesas cadastradas na categoria Taxas e das tarifas reais informadas pelo Mercado Pago no período selecionado." */}
                 Despesas por categoria
               </SectionHeading>
             </div>
@@ -1196,17 +1219,18 @@ function DashboardPage({ client, onLogout }) {
                 formatValue={formatCents}
               />
             )}
-            <p className="dashboard-chart-note">
+            {/* <p className="dashboard-chart-note">
               Tarifas sem valor real informado pelo Mercado Pago não são estimadas; o indicador informa quantas transações estão sem tarifa registrada.
-            </p>
+            </p> */}
           </section>
 
           <section className="report-panel" id="dashboard-cancellations">
             <div className="section-head">
               <SectionHeading
                 label="Cancelamentos concluídos e devoluções"
-                info="Somente cancelamentos concluídos são contados como cancelamentos realizados. Valores pendentes não entram em reembolsos efetuados."
+                showInfo={false}
               >
+                {/* info="Somente cancelamentos concluídos são contados como cancelamentos realizados. Valores pendentes não entram em reembolsos efetuados." */}
                 Acompanhamento de cancelamentos
               </SectionHeading>
             </div>
@@ -1228,9 +1252,9 @@ function DashboardPage({ client, onLogout }) {
                 || cancellationSummary.pendingRefundAmountsUnavailable > 0) && (
                 <ManagementError message="Alguns pedidos não têm valor de reembolso disponível; os totais podem estar incompletos." />
             )}
-            <p className="dashboard-chart-note">
+            {/* <p className="dashboard-chart-note">
               Os dados disponíveis não incluem motivo de cancelamento; devoluções aguardando confirmação não são tratadas como realizadas.
-            </p>
+            </p> */}
           </section>
 
           <div className="dashboard-receipts-profit-grid">
@@ -1238,8 +1262,9 @@ function DashboardPage({ client, onLogout }) {
               <div className="section-head">
                 <SectionHeading
                   label="Recebimentos confirmados por tipo"
-                  info="Pagamentos confirmados no período, agrupados pelo tipo registrado. Valores ausentes não são estimados."
+                  showInfo={false}
                 >
+                  {/* info="Pagamentos confirmados no período, agrupados pelo tipo registrado. Valores ausentes não são estimados." */}
                   Recebimentos por tipo
                 </SectionHeading>
               </div>
@@ -1264,13 +1289,13 @@ function DashboardPage({ client, onLogout }) {
                   orientation="vertical"
                 />
               )}
-              {!paymentState.loading && !paymentState.error && datedPaymentsByType.some(
+              {/* {!paymentState.loading && !paymentState.error && datedPaymentsByType.some(
                 (item) => item.passengersWithoutAmount > 0,
               ) && (
                 <p className="dashboard-chart-note">
                   Passagens sem valor aparecem na quantidade, mas não alteram a receita ou o ticket médio.
                 </p>
-              )}
+              )} */}
             </section>
 
             <MonthlyProfitPanel state={monthlyProfitState} />
