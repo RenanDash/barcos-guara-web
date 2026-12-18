@@ -107,7 +107,7 @@ test('period metrics separate gross revenue, actual refunds, expenses, and provi
   assert.equal(metrics.cancellationRate, 100);
 });
 
-test('uses a stored estimated fee when the provider fee is missing', () => {
+test('does not treat an estimated fee as a real fee when the provider fee is missing', () => {
   const [metrics] = periodMetrics(
     ['empresa-a'],
     '2026-01-01',
@@ -134,7 +134,7 @@ test('uses a stored estimated fee when the provider fee is missing', () => {
     '2026-02-01',
   );
 
-  assert.equal(metrics.profit, 85);
+  assert.equal(metrics.profit, null);
 });
 
 test('missing payment or actual refund amounts stay unavailable instead of becoming zero', () => {

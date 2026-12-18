@@ -25,6 +25,11 @@ function getSaoPauloDateParts(date) {
   );
 }
 
+export function getSaoPauloDateKey(date = new Date()) {
+  const { year, month, day } = getSaoPauloDateParts(date);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 function monthKeyFromTimestamp(timestamp) {
   const { year, month } = getSaoPauloDateParts(new Date(timestamp));
   return `${year}-${String(month).padStart(2, '0')}`;
@@ -108,11 +113,10 @@ export function summarizeMonthlySales(bookings, monthKeys) {
 
   return [...summaries.values()].map(({ bookings: monthBookings, ...summary }) => {
     const feeSummary = summarizeMercadoPagoFees(monthBookings);
-    const mercadoPagoFeeCents = feeSummary.reportedCents + feeSummary.estimatedCents;
+    const mercadoPagoFeeCents = feeSummary.reportedCents;
     return {
       ...summary,
       feeReportedCents: feeSummary.reportedCents,
-      feeEstimatedCents: feeSummary.estimatedCents,
       feeUnavailableTransactions: feeSummary.unavailableTransactions,
       mercadoPagoFeeCents,
       revenue: summary.revenueCents / 100,

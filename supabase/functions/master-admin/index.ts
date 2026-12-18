@@ -132,7 +132,7 @@ async function getPlatformData(admin: AdminClient) {
       getAllRows(() => admin.from("companies").select("client_slug, data")),
       getAllRows(() => admin.from("manager_profiles").select("user_id, client_slug")),
       getAllRows(() => admin.from("bookings").select(
-        "id, client_slug, trip_id, trip_kind, travel_date, route, departure, customer_name, customer_email, customer_phone, passengers, payment_status, payment_amount, payment_method, payment_type, payment_confirmed_at, mercadopago_fee_amount, mercadopago_fee_estimated_amount, created_at",
+        "id, client_slug, trip_id, trip_kind, travel_date, route, departure, customer_name, customer_email, customer_phone, passengers, payment_status, payment_amount, payment_method, payment_type, payment_confirmed_at, mercadopago_fee_amount, created_at",
       )),
       getAllRows(() => admin.from("booking_cancellations").select(
         "id, booking_id, client_slug, status, refund_amount, actual_refund_amount, created_at, completed_at",

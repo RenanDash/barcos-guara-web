@@ -72,7 +72,7 @@ export async function getMonthlySalesSummary(clientSlug) {
   const { monthKeys, startAt, endAt } = getMonthlySalesPeriod();
   const data = await fetchAllSupabaseRows(() => getSupabase()
     .from('bookings')
-    .select('payment_confirmed_at, passengers, payment_amount, payment_status, payment_method, payment_type, mercadopago_fee_amount, mercadopago_fee_estimated_amount')
+    .select('payment_confirmed_at, passengers, payment_amount, payment_status, payment_method, payment_type, mercadopago_fee_amount')
     .eq('client_slug', clientSlug)
     .eq('payment_status', 'paid')
     .gte('payment_confirmed_at', startAt)

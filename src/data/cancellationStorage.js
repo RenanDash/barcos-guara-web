@@ -168,6 +168,17 @@ export async function getManagerCancellationRequests(clientSlug) {
   return data;
 }
 
+export async function getManagerCancellationSummary(clientSlug) {
+  const { data, error } = await getSupabase().rpc('get_manager_cancellation_summary', {
+    p_client_slug: clientSlug,
+  });
+  throwOnError(error);
+  if (!Array.isArray(data)) {
+    throw new Error('O banco retornou um resumo de cancelamentos inválido.');
+  }
+  return data;
+}
+
 export async function confirmManagerCancellationRefund(clientSlug, cancellationId, actualAmount) {
   const { data, error } = await getSupabase().rpc('confirm_manager_cancellation_refund', {
     p_client_slug: clientSlug,

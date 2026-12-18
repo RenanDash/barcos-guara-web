@@ -2,7 +2,6 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getMercadoPagoAccessToken } from "./mercadopago.ts";
 import { requiredEnv } from "./http.ts";
 import {
-  estimateMercadoPagoFeeAmount,
   getMercadoPagoCollectorFeeAmount,
   type MercadoPagoFeeDetail,
 } from "./mercadoPagoFee.ts";
@@ -324,35 +323,18 @@ export async function reconcilePayment(
 
   if (payment.status === "approved" && settled) {
     const reportedFeeAmount = getMercadoPagoCollectorFeeAmount(payment.fee_details);
-    const estimatedFeeAmount = reportedFeeAmount === null
-      ? estimateMercadoPagoFeeAmount(
-        booking.payment_method,
-        paymentType,
-        Number(booking.payment_amount),
-      )
-      : null;
-    const feeUpdate = reportedFeeAmount !== null
-      ? {
-        mercadopago_fee_amount: reportedFeeAmount,
+    const feeSaveQuery = admin
+      .from("bookings")
+      .update({
+        ...(reportedFeeAmount !== null ? { mercadopago_fee_amount: reportedFeeAmount } : {}),
         mercadopago_fee_estimated_amount: null,
-      }
-      : estimatedFeeAmount !== null
-        ? { mercadopago_fee_estimated_amount: estimatedFeeAmount }
-        : null;
-
-    if (feeUpdate) {
-      const feeSaveQuery = admin
-        .from("bookings")
-        .update(feeUpdate)
-        .eq("id", booking.id)
-        .eq("client_slug", booking.client_slug)
-        .eq("provider_payment_id", paymentId)
-        .eq("payment_status", "paid");
-      const { error: feeSaveError } = reportedFeeAmount === null
-        ? await feeSaveQuery.is("mercadopago_fee_amount", null)
-        : await feeSaveQuery;
-      if (feeSaveError) throw new Error("Could not save the Mercado Pago payment fee.");
-    }
+      })
+      .eq("id", booking.id)
+      .eq("client_slug", booking.client_slug)
+      .eq("provider_payment_id", paymentId)
+      .eq("payment_status", "paid");
+    const { error: feeSaveError } = await feeSaveQuery;
+    if (feeSaveError) throw new Error("Could not save the Mercado Pago payment fee.");
   }
 
   if (payment.status === "approved" || payment.status === "refunded") {

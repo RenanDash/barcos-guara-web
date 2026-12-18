@@ -147,17 +147,10 @@ export function periodMetrics(
       const method = String(booking.payment_method ?? booking.payment_type ?? '');
       if (['cash', 'other'].includes(method)) return true;
       return ['pix', 'credit_card', 'debit_card'].includes(method)
-        && (
-          toNumber(booking.mercadopago_fee_amount) !== null
-          || toNumber(booking.mercadopago_fee_estimated_amount) !== null
-        );
+        && toNumber(booking.mercadopago_fee_amount) !== null;
     });
     const feeTotal = feeRows.reduce((sum, booking) =>
-      sum + (
-        toNumber(booking.mercadopago_fee_amount)
-        ?? toNumber(booking.mercadopago_fee_estimated_amount)
-        ?? 0
-      ), 0);
+      sum + (toNumber(booking.mercadopago_fee_amount) ?? 0), 0);
     const tripKeys = new Set(selectedTrips.map(tripKey));
     const cancelledTripRows = tripCancellations.filter((item) =>
       item.client_slug === slug

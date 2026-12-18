@@ -17,21 +17,12 @@ export function summarizeMercadoPagoFees(bookings) {
       }
     }
 
-    const estimatedCents = amountInCents(booking.mercadopago_fee_estimated_amount);
-    if (estimatedCents !== null) {
-      summary.estimatedCents += Math.max(estimatedCents, 0);
-      return summary;
-    }
-
-    const unavailablePaymentType = reportedAmount !== null && reportedAmount !== undefined
-      ? booking.payment_type
-      : booking.payment_method;
-    if (['pix', 'credit_card'].includes(unavailablePaymentType)) {
+    const paymentType = booking.payment_method ?? booking.payment_type;
+    if (['pix', 'credit_card', 'debit_card'].includes(paymentType)) {
       summary.unavailableTransactions += 1;
     }
     return summary;
   }, {
-    estimatedCents: 0,
     reportedCents: 0,
     unavailableTransactions: 0,
   });
@@ -43,8 +34,15 @@ export function getAvailableMercadoPagoFeeSummary(state) {
 }
 
 export function sumMercadoPagoFeeCents(bookings) {
-  const summary = summarizeMercadoPagoFees(bookings);
-  return summary.reportedCents + summary.estimatedCents;
+  return summarizeMercadoPagoFees(bookings).reportedCents;
+}
+
+export function sumTaxExpenseCents(expenses, bookings) {
+  const recordedTaxCents = expenses.reduce((total, expense) => {
+    if (expense.category !== 'taxas') return total;
+    return total + Math.max(amountInCents(expense.amount) ?? 0, 0);
+  }, 0);
+  return recordedTaxCents + sumMercadoPagoFeeCents(bookings);
 }
 
 export function summarizePaidPayments(bookings) {

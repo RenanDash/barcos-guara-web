@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import BrandFooter from '../components/BrandFooter';
 import ManagementError from '../components/ManagementError';
 import ManagerTopBar from '../components/ManagerTopBar';
 import ManagerSidebar from '../components/ManagerSidebar';
@@ -16,11 +15,10 @@ import {
 import {
   getManagerCustomerCounts,
   getPaidBookingsToRealize,
-  getPaidPaymentFeeHistory,
   getPaidPaymentsByDateRange,
   getUpcomingBookings,
 } from '../data/dashboardStorage';
-import { getManagerCancellationRequests } from '../data/cancellationStorage';
+import { getManagerCancellationSummary } from '../data/cancellationStorage';
 import { MANAGER_SESSION_KEY } from '../data/managerAuth';
 import { signOutManager } from '../data/supabaseData';
 import {
@@ -28,11 +26,11 @@ import {
   summarizePaidTripsToRealize,
   summarizePaymentsByType,
   summarizeUpcomingRevenue,
-  getAvailableMercadoPagoFeeSummary,
   summarizeMercadoPagoFees,
   sumMercadoPagoFeeCents,
+  sumTaxExpenseCents,
 } from '../data/dashboardSummary';
-import { summarizeMonthlyProfits } from '../data/monthlySales';
+import { getSaoPauloDateKey, summarizeMonthlyProfits } from '../data/monthlySales';
 import {
   buildDashboardTrend,
   getDashboardPeriod,
@@ -58,16 +56,15 @@ const PAYMENT_TYPE_LABELS = {
   not_reported: 'Não informado',
 };
 
-function getSaoPauloDateKey(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
+const DASHBOARD_PERIOD_PRESETS = [
+  { value: 'today', label: 'Hoje' },
+  { value: 'last-7-days', label: 'Últimos 7 dias' },
+  { value: 'last-30-days', label: 'Últimos 30 dias' },
+  { value: 'current-month', label: 'Este mês' },
+  { value: 'previous-month', label: 'Mês anterior' },
+  { value: 'current-year', label: 'Este ano' },
+  { value: 'custom', label: 'Personalizado' },
+];
 
 function addDays(date, amount) {
   const value = new Date(`${date}T00:00:00Z`);
@@ -114,14 +111,6 @@ function sumExpenseCents(expenses) {
   return expenses.reduce((total, expense) => (
     total + Math.round(Number(expense.amount) * 100)
   ), 0);
-}
-
-function countBookingsWithAmount(bookings) {
-  return bookings.filter((booking) => (
-    booking.payment_amount !== null
-    && booking.payment_amount !== undefined
-    && Number.isFinite(Number(booking.payment_amount))
-  )).length;
 }
 
 function getMetricComparison(current, previous, mode = 'currency', higherIsBetter = true) {
@@ -188,15 +177,17 @@ function DashboardBarChart({ items, series, formatValue, emptyLabel }) {
         <div className="dashboard-bar-chart__group" key={item.key}>
           <div className="dashboard-bar-chart__bars">
             {series.map((entry) => {
+              const feeUnavailable = entry.key === 'profitCents'
+                && item.feeUnavailableTransactions > 0;
               const value = item[entry.key] ?? 0;
               const height = maxValue > 0 ? Math.max((Math.abs(value) / maxValue) * 100, 2) : 2;
               return (
                 <span
-                  className={`dashboard-bar ${entry.className}${value < 0 ? ' is-negative' : ''}`}
+                  className={`dashboard-bar ${entry.className}${value < 0 ? ' is-negative' : ''}${feeUnavailable ? ' is-unavailable' : ''}`}
                   key={entry.key}
                   style={{ height: `${height}%` }}
-                  title={`${item.label} · ${entry.label}: ${formatValue(value)}`}
-                  aria-label={`${item.label}, ${entry.label}: ${formatValue(value)}`}
+                  title={`${item.label} · ${entry.label}: ${feeUnavailable ? 'tarifa real indisponível' : formatValue(value)}`}
+                  aria-label={`${item.label}, ${entry.label}: ${feeUnavailable ? 'tarifa real indisponível' : formatValue(value)}`}
                 />
               );
             })}
@@ -204,49 +195,6 @@ function DashboardBarChart({ items, series, formatValue, emptyLabel }) {
           <span>{item.label}</span>
         </div>
       ))}
-    </div>
-  );
-}
-
-function DashboardMarginChart({ items }) {
-  const availableItems = items.filter((item) => item.marginPercentage !== null);
-  if (availableItems.length === 0) {
-    return <p className="dashboard-empty">Sem receita líquida para calcular a margem neste período.</p>;
-  }
-
-  const minimum = Math.min(...availableItems.map((item) => item.marginPercentage), 0);
-  const maximum = Math.max(...availableItems.map((item) => item.marginPercentage), 0);
-  const span = Math.max(maximum - minimum, 1);
-  const points = availableItems.map((item, index) => ({
-    ...item,
-    x: availableItems.length === 1 ? 350 : 20 + (index / (availableItems.length - 1)) * 660,
-    y: 145 - ((item.marginPercentage - minimum) / span) * 120,
-  }));
-  const pointList = points.map((point) => `${point.x},${point.y}`).join(' ');
-
-  return (
-    <div className="dashboard-margin-chart">
-      <svg viewBox="0 0 700 170" role="img" aria-label="Evolução da margem de lucro">
-        <line x1="20" y1="145" x2="680" y2="145" />
-        <polyline points={pointList} />
-        {points.map((point) => (
-          <circle cx={point.x} cy={point.y} r="4" key={point.key}>
-            <title>{point.label}: {point.marginPercentage.toFixed(1)}% de margem</title>
-          </circle>
-        ))}
-      </svg>
-      <div className="dashboard-margin-chart__labels">
-        {points.filter((_, index) => (
-          points.length <= 8
-          || index === 0
-          || index === points.length - 1
-          || index % Math.ceil(points.length / 6) === 0
-        )).map((point) => (
-          <span key={point.key}>
-            {point.label}<strong>{point.marginPercentage.toFixed(1)}%</strong>
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
@@ -309,14 +257,17 @@ function MonthlyProfitPanel({ state }) {
     || item.totalExpenseCents !== 0
     || item.feeUnavailableTransactions > 0
   ));
-  const maxAbsProfit = Math.max(...itemsWithFinancialData.map((item) => Math.abs(item.profitCents)), 0);
+  const itemsWithUnavailableFees = itemsWithFinancialData.filter(
+    (item) => item.feeUnavailableTransactions > 0,
+  );
+  const maxAbsProfit = Math.max(...itemsWithFinancialData.map((item) => Math.abs(item.profitCents ?? 0)), 0);
 
   return (
     <section className="report-panel">
       <div className="section-head">
         <SectionHeading
           label="Lucro operacional por mês (estimado)"
-          info="Receita confirmada líquida das devoluções registradas, menos despesas pontuais, recorrências estimadas e tarifas do Mercado Pago nos últimos 12 meses."
+          info="Receita confirmada líquida das devoluções registradas, menos despesas pontuais, recorrências estimadas e tarifas reais informadas pelo Mercado Pago. Tarifas ausentes não são estimadas; nesses meses, o resultado é parcial."
         >
           Lucro por mês
         </SectionHeading>
@@ -333,7 +284,9 @@ function MonthlyProfitPanel({ state }) {
       ) : (
         <div className="dashboard-monthly-chart" role="group" aria-label="Lucro estimado por mês">
           {itemsWithFinancialData.map((item) => {
-            const profit = formatCents(item.profitCents);
+            const profit = item.profitCents === null
+              ? 'Indisponível'
+              : `${formatCents(item.profitCents)}${item.feeUnavailableTransactions > 0 ? ' (parcial)' : ''}`;
             const revenue = formatCents(item.revenueCents);
             const expenses = formatCents(item.totalExpenseCents);
             const details = `${item.label}: lucro ${profit}; receita ${revenue}; despesas e taxas ${expenses}`;
@@ -350,14 +303,16 @@ function MonthlyProfitPanel({ state }) {
                 title={details}
                 aria-label={details}
               >
-                <strong className={item.profitCents < 0 ? 'is-negative' : undefined}>
-                  {formatCompactCents(item.profitCents)}
+                <strong className={item.profitCents !== null && item.profitCents < 0 ? 'is-negative' : undefined}>
+                  {item.profitCents === null ? '—' : formatCompactCents(item.profitCents)}
                 </strong>
                 <div className="dashboard-monthly-chart__plot" aria-hidden="true">
                   <span
-                    className={`dashboard-monthly-chart__bar${item.profitCents < 0 ? ' is-negative' : ''}`}
+                    className={`dashboard-monthly-chart__bar${item.profitCents !== null && item.profitCents < 0 ? ' is-negative' : ''}`}
                     style={{
-                      height: `${maxAbsProfit ? (Math.abs(item.profitCents) / maxAbsProfit) * 100 : 0}%`,
+                      height: `${maxAbsProfit && item.profitCents !== null
+                        ? (Math.abs(item.profitCents) / maxAbsProfit) * 100
+                        : 0}%`,
                     }}
                   />
                 </div>
@@ -369,22 +324,14 @@ function MonthlyProfitPanel({ state }) {
           })}
         </div>
       )}
-      {!state.loading && !state.error && (
-        <>
-          <p className="dashboard-chart-note">
-            Verde indica lucro e vermelho, prejuízo. Meses sem dados são ocultados. Devoluções confirmadas reduzem a receita no mês da devolução. Pagamentos sem data não são atribuídos; impostos e custos não cadastrados ficam de fora.
-          </p>
-          {state.items.some((item) => item.passengersWithoutAmount > 0) && (
-            <p className="dashboard-chart-note">
-              Pagamentos sem valor registrado não entram na receita mensal.
-            </p>
-          )}
-          {state.items.some((item) => item.feeUnavailableTransactions > 0) && (
-            <p className="dashboard-chart-note">
-              Alguns pagamentos não têm dados suficientes para calcular a tarifa.
-            </p>
-          )}
-        </>
+      {!state.loading && !state.error && itemsWithUnavailableFees.length > 0 && (
+        <p className="dashboard-chart-note" role="status">
+          Tarifas ausentes não são estimadas nem descontadas; o resultado é parcial nesses meses.
+          Despesas registradas e tarifas reais descontadas:{' '}
+          {itemsWithUnavailableFees.map((item) => (
+            `${item.label}: despesas ${formatCents(item.expenseCents)}; tarifas ${formatCents(item.mercadoPagoFeeCents)} (${item.feeUnavailableTransactions} sem valor real)`
+          )).join(' · ')}.
+        </p>
       )}
     </section>
   );
@@ -397,7 +344,7 @@ function exportDashboardCsv(trend, dateRange) {
       item.label,
       (item.netRevenueCents / 100).toFixed(2),
       (item.totalExpenses / 100).toFixed(2),
-      (item.profitCents / 100).toFixed(2),
+      item.profitCents === null ? '' : (item.profitCents / 100).toFixed(2),
       item.sales,
       item.cancellations,
       (item.refundCents / 100).toFixed(2),
@@ -425,6 +372,12 @@ function DashboardPage({ client, onLogout }) {
   const today = useMemo(() => getSaoPauloDateKey(), []);
   const [preset, setPreset] = useState('current-month');
   const [dateRange, setDateRange] = useState(() => getDashboardPeriod('current-month', today));
+  const periodDialogRef = useRef(null);
+  const [periodDialogOpen, setPeriodDialogOpen] = useState(false);
+  const [draftPreset, setDraftPreset] = useState('current-month');
+  const [draftDateRange, setDraftDateRange] = useState(
+    () => getDashboardPeriod('current-month', today),
+  );
   const previousRange = useMemo(() => getPreviousRange(dateRange), [dateRange]);
   const [paymentState, setPaymentState] = useState({
     current: [],
@@ -437,19 +390,11 @@ function DashboardPage({ client, onLogout }) {
     error: '',
     loading: true,
   });
-  const [forecastDays, setForecastDays] = useState(30);
   const [allUpcomingRevenueState, setAllUpcomingRevenueState] = useState({
     bookings: [],
     error: '',
     loading: true,
   });
-  const [feeHistoryState, setFeeHistoryState] = useState({
-    summary: null,
-    error: '',
-    loading: true,
-  });
-  const feeHistorySummary = getAvailableMercadoPagoFeeSummary(feeHistoryState);
-  const feeHistoryUnavailable = !feeHistoryState.loading && !feeHistorySummary;
   const [expenseState, setExpenseState] = useState({
     expenses: [],
     error: '',
@@ -471,6 +416,17 @@ function DashboardPage({ client, onLogout }) {
     error: '',
     loading: true,
   });
+
+  useEffect(() => {
+    const dialog = periodDialogRef.current;
+    if (!dialog) return;
+
+    if (periodDialogOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!periodDialogOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [periodDialogOpen]);
 
   useEffect(() => {
     let active = true;
@@ -535,35 +491,6 @@ function DashboardPage({ client, onLogout }) {
     previousRange.endDate,
     refreshKey,
   ]);
-
-  useEffect(() => {
-    let active = true;
-    getPaidPaymentFeeHistory(client.slug)
-      .then((bookings) => {
-        if (active) {
-          setFeeHistoryState({
-            summary: summarizeMercadoPagoFees(bookings),
-            error: '',
-            loading: false,
-          });
-        }
-      })
-      .catch((error) => {
-        if (active) {
-          setFeeHistoryState({
-            summary: null,
-            error: error instanceof Error && error.message
-              ? error.message
-              : 'Não foi possível consultar as taxas do Mercado Pago.',
-            loading: false,
-          });
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [client.slug, refreshKey]);
 
   useEffect(() => {
     let active = true;
@@ -648,7 +575,7 @@ function DashboardPage({ client, onLogout }) {
 
   useEffect(() => {
     let active = true;
-    getManagerCancellationRequests(client.slug)
+    getManagerCancellationSummary(client.slug)
       .then((items) => {
         if (active) setCancellationState({ items, error: '', loading: false });
       })
@@ -679,6 +606,11 @@ function DashboardPage({ client, onLogout }) {
   const previousRecordedExpenseTotal = sumExpenseCents(previousExpenseOccurrences);
   const mercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.current);
   const previousMercadoPagoFeeTotal = sumMercadoPagoFeeCents(paymentState.previous);
+  const mercadoPagoFeeSummary = summarizeMercadoPagoFees(paymentState.current);
+  const recordedTaxExpenseCents = sumExpenseCents(
+    expenseOccurrences.filter((expense) => expense.category === 'taxas'),
+  );
+  const totalTaxExpenseCents = sumTaxExpenseCents(expenseOccurrences, paymentState.current);
   const expenseTotal = recordedExpenseTotal + mercadoPagoFeeTotal;
   const previousExpenseTotal = previousRecordedExpenseTotal + previousMercadoPagoFeeTotal;
   const paymentSummary = summarizePaidPayments(paymentState.current);
@@ -696,20 +628,17 @@ function DashboardPage({ client, onLogout }) {
   const previousRefundCents = previousCancellationSummary.refundedCents;
   const currentNetRevenueCents = paymentSummary.amountCents - cancellationSummary.refundedCents;
   const previousNetRevenueCents = previousPaymentSummary.amountCents - previousRefundCents;
-  const currentNetProfitCents = currentNetRevenueCents - expenseTotal;
-  const previousNetProfitCents = previousNetRevenueCents - previousExpenseTotal;
-  const currentBookingsWithAmount = countBookingsWithAmount(paymentState.current);
-  const previousBookingsWithAmount = countBookingsWithAmount(paymentState.previous);
-  const currentAverageTicketCents = currentBookingsWithAmount
-    ? Math.round(paymentSummary.amountCents / currentBookingsWithAmount)
-    : 0;
-  const previousAverageTicketCents = previousBookingsWithAmount
-    ? Math.round(previousPaymentSummary.amountCents / previousBookingsWithAmount)
-    : 0;
-  const currentMargin = currentNetRevenueCents > 0
+  const currentNetProfitCents = mercadoPagoFeeSummary.unavailableTransactions > 0
+    ? null
+    : currentNetRevenueCents - expenseTotal;
+  const previousFeeSummary = summarizeMercadoPagoFees(paymentState.previous);
+  const previousNetProfitCents = previousFeeSummary.unavailableTransactions > 0
+    ? null
+    : previousNetRevenueCents - previousExpenseTotal;
+  const currentMargin = currentNetRevenueCents > 0 && currentNetProfitCents !== null
     ? (currentNetProfitCents / currentNetRevenueCents) * 100
     : null;
-  const previousMargin = previousNetRevenueCents > 0
+  const previousMargin = previousNetRevenueCents > 0 && previousNetProfitCents !== null
     ? (previousNetProfitCents / previousNetRevenueCents) * 100
     : null;
   const trendItems = buildDashboardTrend({
@@ -722,10 +651,6 @@ function DashboardPage({ client, onLogout }) {
   const datedPaymentsByType = summarizePaymentsByType(paymentState.current);
   const paidTripsToRealize = summarizePaidTripsToRealize(paidTripsToRealizeState.bookings);
   const allUpcomingRevenue = summarizeUpcomingRevenue(allUpcomingRevenueState.bookings);
-  const forecastEndDate = addDays(today, forecastDays - 1);
-  const upcomingRevenue = summarizeUpcomingRevenue(
-    allUpcomingRevenueState.bookings.filter((booking) => booking.travel_date <= forecastEndDate),
-  );
   const paidBookingsToday = paidTripsToRealizeState.bookings.filter(
     (booking) => booking.travel_date === today && booking.payment_status === 'paid',
   );
@@ -746,9 +671,11 @@ function DashboardPage({ client, onLogout }) {
     );
     return {
       label: category.label,
-      value: recordedExpenses + (category.value === 'taxas' ? mercadoPagoFeeTotal : 0),
+      value: category.value === 'taxas'
+        ? totalTaxExpenseCents
+        : recordedExpenses,
     };
-  }).filter((category) => category.value > 0);
+  }).filter((category) => category.value > 0 || category.label === 'Taxas');
   const maxPaymentAmount = Math.max(...datedPaymentsByType.map((item) => item.amountCents), 0);
   const maxExpenseAmount = Math.max(...expenseByCategory.map((item) => item.value), 0);
   const monthlyProfitItems = useMemo(() => {
@@ -807,16 +734,28 @@ function DashboardPage({ client, onLogout }) {
         : ''),
   };
   const netResult = currentNetProfitCents;
-  const customRange = preset === 'custom';
+  const customRange = draftPreset === 'custom';
 
-  const selectPreset = (nextPreset) => {
-    setPreset(nextPreset);
-    if (nextPreset !== 'custom') setDateRange(getDashboardPeriod(nextPreset, today));
+  const openPeriodDialog = () => {
+    setDraftPreset(preset);
+    setDraftDateRange(dateRange);
+    setPeriodDialogOpen(true);
   };
 
-  const updateDate = (key, value) => {
-    setPreset('custom');
-    setDateRange((current) => {
+  const closePeriodDialog = () => setPeriodDialogOpen(false);
+  const handlePeriodDialogCancel = (event) => {
+    event.preventDefault();
+    closePeriodDialog();
+  };
+  const selectDraftPreset = (nextPreset) => {
+    setDraftPreset(nextPreset);
+    if (nextPreset !== 'custom') {
+      setDraftDateRange(getDashboardPeriod(nextPreset, today));
+    }
+  };
+  const updateDraftDate = (key, value) => {
+    setDraftPreset('custom');
+    setDraftDateRange((current) => {
       const nextRange = { ...current, [key]: value };
       if (nextRange.startDate && nextRange.endDate && nextRange.startDate > nextRange.endDate) {
         nextRange[key === 'startDate' ? 'endDate' : 'startDate'] = value;
@@ -824,6 +763,22 @@ function DashboardPage({ client, onLogout }) {
       return nextRange;
     });
   };
+  const applyPeriod = () => {
+    if (
+      !draftDateRange.startDate
+      || !draftDateRange.endDate
+      || draftDateRange.startDate > draftDateRange.endDate
+    ) return;
+
+    setPreset(draftPreset);
+    setDateRange(draftDateRange);
+    closePeriodDialog();
+  };
+  const draftDateRangeValid = Boolean(
+    draftDateRange.startDate
+    && draftDateRange.endDate
+    && draftDateRange.startDate <= draftDateRange.endDate,
+  );
 
   const dateRangeValid = Boolean(
     dateRange.startDate
@@ -859,6 +814,12 @@ function DashboardPage({ client, onLogout }) {
   const dateRangeLabel = dateRange.startDate && dateRange.endDate
     ? formatPeriod(dateRange)
     : 'Selecione as duas datas';
+  const selectedPresetLabel = DASHBOARD_PERIOD_PRESETS.find(
+    (item) => item.value === preset,
+  )?.label;
+  const periodButtonLabel = preset === 'custom'
+    ? `Personalizado · ${dateRangeLabel}`
+    : selectedPresetLabel ?? dateRangeLabel;
   const handleLogout = async () => {
     setLogoutError('');
     try {
@@ -911,17 +872,17 @@ function DashboardPage({ client, onLogout }) {
       icon: <><path d="m3 16 2.2 4h13.6l2.2-4-9-5-9 5Z" /><path d="M12 11V4m-3 3 3-3 3 3" /></>,
     },
     {
-      label: 'Taxas acumuladas MP',
-      value: feeHistoryState.loading
+      label: 'Taxas no período',
+      value: paymentState.loading || expenseState.loading
         ? 'Carregando'
-        : feeHistoryUnavailable
+        : paymentState.error || expenseState.error
           ? 'Indisponível'
-          : formatCents(feeHistorySummary.reportedCents + feeHistorySummary.estimatedCents),
-      detail: feeHistoryState.loading
+          : formatCents(totalTaxExpenseCents),
+      detail: paymentState.loading || expenseState.loading
         ? 'Consultando taxas...'
-        : feeHistoryUnavailable
-          ? 'Não foi possível consultar as taxas.'
-          : `${formatCents(feeHistorySummary.reportedCents)} informadas · ${formatCents(feeHistorySummary.estimatedCents)} estimadas`,
+        : paymentState.error || expenseState.error
+          ? 'Não foi possível consultar as taxas do período.'
+          : `MP: ${formatCents(mercadoPagoFeeTotal)} · lançadas: ${formatCents(recordedTaxExpenseCents)} · ${mercadoPagoFeeSummary.unavailableTransactions} sem tarifa real`,
       variant: 'fees',
       icon: <><circle cx="12" cy="12" r="9" /><path d="M12 7v10" /><path d="M15 9.5c0-1-1.3-1.8-3-1.8S9 8.5 9 9.5s1.3 1.7 3 2 3 1 3 2-1.3 1.8-3 1.8-3-.8-3-1.8" /></>,
     },
@@ -940,10 +901,12 @@ function DashboardPage({ client, onLogout }) {
     },
     {
       label: 'Lucro líquido estimado',
-      value: metricValue(formatCents(netResult)),
-      detail: metricValue('Receita líquida menos despesas e taxas cadastradas.'),
+      value: netResult === null ? 'Indisponível' : metricValue(formatCents(netResult)),
+      detail: netResult === null
+        ? 'Há pagamentos sem tarifa real registrada.'
+        : metricValue('Receita líquida menos despesas e taxas cadastradas.'),
       comparison: comparisonFor(currentNetProfitCents, previousNetProfitCents, 'currency', true),
-      variant: currentNetProfitCents < 0 ? 'loss' : 'profit',
+      variant: currentNetProfitCents !== null && currentNetProfitCents < 0 ? 'loss' : 'profit',
       icon: <><path d="M4 19V5m0 14h16" /><path d="m7 15 4-4 3 2 5-6" /></>,
     },
     {
@@ -989,19 +952,6 @@ function DashboardPage({ client, onLogout }) {
       icon: <><path d="M4 12a8 8 0 1 0 2.3-5.7L4 8.5" /><path d="M4 4v4.5h4.5M12 8v8m-3-3 3 3 3-3" /></>,
     },
     {
-      label: 'Ticket médio',
-      value: metricValue(formatCents(currentAverageTicketCents)),
-      detail: metricValue('Valor médio por venda confirmada.'),
-      comparison: comparisonFor(
-        currentAverageTicketCents,
-        previousAverageTicketCents,
-        'currency',
-        true,
-      ),
-      variant: 'ticket',
-      icon: <><path d="M4 5h16v14H4z" /><path d="M8 9h8M8 13h8M8 16h4" /></>,
-    },
-    {
       label: 'Margem de lucro',
       value: metricValue(currentMargin === null ? '—' : `${currentMargin.toFixed(1)}%`),
       detail: metricValue('Lucro líquido estimado ÷ receita líquida.'),
@@ -1044,7 +994,6 @@ function DashboardPage({ client, onLogout }) {
           {logoutError && <ManagementError message={`Não foi possível sair da conta: ${logoutError}`} />}
           <div className="reports-page__title" id="dashboard-overview">
             <div>
-              <span className="dashboard-eyebrow">{client.name}</span>
               <SectionHeading
                 as="h1"
                 label={`Visão geral de ${client.name}`}
@@ -1052,7 +1001,6 @@ function DashboardPage({ client, onLogout }) {
               >
                 Visão geral
               </SectionHeading>
-              <p>{dateRangeLabel}</p>
             </div>
             <div className="dashboard-actions">
               <button
@@ -1064,7 +1012,6 @@ function DashboardPage({ client, onLogout }) {
                   || expenseState.loading
                   || cancellationState.loading
                   || customerState.loading
-                  || feeHistoryState.loading
                   || paidTripsToRealizeState.loading
                   || allUpcomingRevenueState.loading
                   || monthlyState.loading
@@ -1089,72 +1036,32 @@ function DashboardPage({ client, onLogout }) {
               </button>
             </div>
           </div>
+          <button
+            className="button button--secondary dashboard-period-trigger"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={periodDialogOpen}
+            aria-controls="dashboard-period-dialog"
+            onClick={openPeriodDialog}
+          >
+            {periodButtonLabel}
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m7 10 5 5 5-5" />
+            </svg>
+          </button>
 
-        <section className="report-panel dashboard-filters" aria-label="Período do dashboard">
-          <div className="dashboard-period-presets" role="group" aria-label="Períodos rápidos">
-            {[
-              { value: 'today', label: 'Hoje' },
-              { value: 'last-7-days', label: 'Últimos 7 dias' },
-              { value: 'last-30-days', label: 'Últimos 30 dias' },
-              { value: 'current-month', label: 'Este mês' },
-              { value: 'previous-month', label: 'Mês anterior' },
-              { value: 'current-year', label: 'Este ano' },
-              { value: 'custom', label: 'Personalizado' },
-            ].map((item) => (
-              <button
-                className="dashboard-period-preset"
-                type="button"
-                key={item.value}
-                aria-pressed={preset === item.value}
-                onClick={() => selectPreset(item.value)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {customRange && (
-            <div className="dashboard-date-inputs">
-              <label>
-                Data inicial
-                <input
-                  type="date"
-                  value={dateRange.startDate}
-                  max={dateRange.endDate || undefined}
-                  required
-                  onChange={(event) => updateDate('startDate', event.target.value)}
-                />
-              </label>
-              <label>
-                Data final
-                <input
-                  type="date"
-                  value={dateRange.endDate}
-                  min={dateRange.startDate || undefined}
-                  required
-                  onChange={(event) => updateDate('endDate', event.target.value)}
-                />
-              </label>
-            </div>
-          )}
-          <p className="dashboard-period">
-            Comparação: período imediatamente anterior de mesma duração.
-          </p>
-        </section>
         {!dateRangeValid && (
           <p className="dashboard-data-notice" role="status">
             Selecione uma data inicial e final válida para carregar o dashboard.
           </p>
         )}
 
-        {(paymentState.error || expenseState.error || feeHistoryUnavailable || paidTripsToRealizeState.error
+        {(paymentState.error || expenseState.error || paidTripsToRealizeState.error
           || allUpcomingRevenueState.error
           || monthlyState.error || cancellationState.error) && (
           <div className="dashboard-errors">
             {paymentState.error && (
               <ManagementError message={`Não foi possível carregar os pagamentos: ${paymentState.error}`} />
-            )}
-            {feeHistoryUnavailable && (
-              <ManagementError message={`Não foi possível carregar o acumulado das taxas do Mercado Pago: ${feeHistoryState.error || 'dados indisponíveis'}`} />
             )}
             {expenseState.error && (
               <ManagementError message={`Não foi possível carregar as despesas: ${expenseState.error}`} />
@@ -1184,63 +1091,6 @@ function DashboardPage({ client, onLogout }) {
           {dashboardMetrics.map((metric) => (
             <DashboardMetric {...metric} key={metric.label} />
           ))}
-        </section>
-
-        <section className="manager-forecast-panel" aria-labelledby="manager-forecast-title">
-          <div className="manager-forecast-panel__heading">
-            <div>
-              <span className="manager-eyebrow">PREVISÃO</span>
-              <h2 id="manager-forecast-title">Faturamento das viagens futuras</h2>
-              <p>Valores de reservas futuras; pagamentos pendentes não entram como receita recebida.</p>
-            </div>
-            <label>
-              Horizonte
-              <select
-                value={forecastDays}
-                onChange={(event) => setForecastDays(Number(event.target.value))}
-              >
-                <option value={30}>Próximos 30 dias</option>
-                <option value={90}>Próximos 90 dias</option>
-                <option value={365}>Próximos 12 meses</option>
-              </select>
-            </label>
-          </div>
-          {allUpcomingRevenueState.loading ? (
-            <p role="status">Calculando reservas futuras...</p>
-          ) : allUpcomingRevenueState.error ? (
-            <ManagementError message={`Não foi possível calcular a previsão: ${allUpcomingRevenueState.error}`} />
-          ) : (
-            <>
-              <div className="manager-forecast-metrics">
-                <article>
-                  <span>Já recebido</span>
-                  <strong>{formatCents(upcomingRevenue.paidCents)}</strong>
-                  <small>{upcomingRevenue.paidBookings} reservas pagas</small>
-                </article>
-                <article>
-                  <span>Pendente de pagamento</span>
-                  <strong>{formatCents(upcomingRevenue.pendingCents)}</strong>
-                  <small>{upcomingRevenue.pendingBookings} reservas ativas aguardando pagamento</small>
-                </article>
-                <article>
-                  <span>Projeção registrada</span>
-                  <strong>{formatCents(upcomingRevenue.paidCents + upcomingRevenue.pendingCents)}</strong>
-                  <small>Recebido + pendente ativo neste horizonte</small>
-                </article>
-              </div>
-              {(upcomingRevenue.paidAmountsUnavailable > 0
-                || upcomingRevenue.pendingAmountsUnavailable > 0) && (
-                <p className="manager-forecast-panel__notice" role="status">
-                  Há reservas sem valor informado. A projeção mostra apenas valores conhecidos (
-                  {upcomingRevenue.paidAmountsUnavailable} pagas e{' '}
-                  {upcomingRevenue.pendingAmountsUnavailable} pendentes sem valor).
-                </p>
-              )}
-              <p className="manager-forecast-panel__footnote">
-                A projeção não é garantia de recebimento: pagamentos pendentes podem expirar ou ser cancelados.
-              </p>
-            </>
-          )}
         </section>
 
         {customerState.error && (
@@ -1289,6 +1139,11 @@ function DashboardPage({ client, onLogout }) {
           <p className="dashboard-chart-note">
             Valores negativos aparecem em vermelho. Passe o cursor sobre as barras para consultar os valores.
           </p>
+          {trendItems.some((item) => item.feeUnavailableTransactions > 0) && (
+            <p className="dashboard-chart-note" role="status">
+              O lucro não é exibido nos períodos com tarifas reais do Mercado Pago não informadas.
+            </p>
+          )}
         </section>
 
         <div className="reports-grid">
@@ -1323,14 +1178,14 @@ function DashboardPage({ client, onLogout }) {
             <div className="section-head">
               <SectionHeading
                 label="Despesas por categoria"
-                info="Despesas cadastradas no período e tarifas reais ou estimadas do Mercado Pago."
+                info="Soma das despesas cadastradas na categoria Taxas e das tarifas reais informadas pelo Mercado Pago no período selecionado."
               >
                 Despesas por categoria
               </SectionHeading>
             </div>
             {expenseState.loading ? (
               <p className="dashboard-empty" role="status">Carregando despesas...</p>
-            ) : expenseState.error ? (
+            ) : expenseState.error || paymentState.error ? (
               <p className="dashboard-empty">Dados indisponíveis.</p>
             ) : expenseByCategory.length === 0 ? (
               <p className="dashboard-empty">Nenhuma despesa informada neste período.</p>
@@ -1342,7 +1197,7 @@ function DashboardPage({ client, onLogout }) {
               />
             )}
             <p className="dashboard-chart-note">
-              Quando o provedor não informa a tarifa, a estimativa é calculada e armazenada na confirmação. Parcelamentos podem alterar a tarifa.
+              Tarifas sem valor real informado pelo Mercado Pago não são estimadas; o indicador informa quantas transações estão sem tarifa registrada.
             </p>
           </section>
 
@@ -1376,24 +1231,6 @@ function DashboardPage({ client, onLogout }) {
             <p className="dashboard-chart-note">
               Os dados disponíveis não incluem motivo de cancelamento; devoluções aguardando confirmação não são tratadas como realizadas.
             </p>
-          </section>
-
-          <section className="report-panel" id="dashboard-reports">
-            <div className="section-head">
-              <SectionHeading
-                label="Evolução da margem sobre a receita líquida"
-                info="Margem é o lucro operacional estimado dividido pela receita líquida, por período."
-              >
-                Margem de lucro
-              </SectionHeading>
-            </div>
-            {loadingDashboard ? (
-              <p className="dashboard-empty" role="status">Calculando margem...</p>
-            ) : unavailableDashboard ? (
-              <p className="dashboard-empty">Dados indisponíveis.</p>
-            ) : (
-              <DashboardMarginChart items={trendItems} />
-            )}
           </section>
 
           <div className="dashboard-receipts-profit-grid">
@@ -1444,7 +1281,79 @@ function DashboardPage({ client, onLogout }) {
         </main>
       </div>
 
-      <BrandFooter above="management" />
+      <dialog
+        id="dashboard-period-dialog"
+        className="booking-dialog booking-dialog--date booking-dialog--closable dashboard-filters"
+        ref={periodDialogRef}
+        aria-labelledby="dashboard-period-dialog-title"
+        onCancel={handlePeriodDialogCancel}
+        onClose={() => setPeriodDialogOpen(false)}
+      >
+        <div className="section-head">
+          <h2 id="dashboard-period-dialog-title">Escolher período</h2>
+          <button
+            className="booking-dialog__close"
+            type="button"
+            aria-label="Fechar seleção de período"
+            onClick={closePeriodDialog}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+        <div className="dashboard-period-presets" role="group" aria-label="Períodos disponíveis">
+          {DASHBOARD_PERIOD_PRESETS.map((item) => (
+            <button
+              className="dashboard-period-preset"
+              type="button"
+              key={item.value}
+              aria-pressed={draftPreset === item.value}
+              onClick={() => selectDraftPreset(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {customRange && (
+          <div className="dashboard-date-inputs">
+            <label>
+              Data inicial
+              <input
+                type="date"
+                value={draftDateRange.startDate}
+                max={draftDateRange.endDate || undefined}
+                required
+                onChange={(event) => updateDraftDate('startDate', event.target.value)}
+              />
+            </label>
+            <label>
+              Data final
+              <input
+                type="date"
+                value={draftDateRange.endDate}
+                min={draftDateRange.startDate || undefined}
+                required
+                onChange={(event) => updateDraftDate('endDate', event.target.value)}
+              />
+            </label>
+          </div>
+        )}
+        <p className="dashboard-period">
+          Comparação: período imediatamente anterior de mesma duração.
+        </p>
+        <div className="dialog-actions">
+          <button
+            className="button button--primary"
+            type="button"
+            disabled={!draftDateRangeValid}
+            onClick={applyPeriod}
+          >
+            Aplicar período
+          </button>
+        </div>
+      </dialog>
+
     </div>
   );
 }

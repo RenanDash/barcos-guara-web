@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   getMonthlySalesPeriod,
+  getSaoPauloDateKey,
   getSaoPauloDateStartTimestamp,
   summarizeMonthlyProfits,
   summarizeMonthlySales,
@@ -16,6 +17,11 @@ test('monthly period includes the current month and eleven previous months', () 
   assert.equal(period.startAt, '2026-01-01T03:00:00.000Z');
   assert.equal(period.endAt, '2027-01-01T03:00:00.000Z');
   assert.equal(getSaoPauloDateStartTimestamp('2026-12-13'), '2026-12-13T03:00:00.000Z');
+});
+
+test('calendar date keys follow Sao Paulo across UTC midnight', () => {
+  assert.equal(getSaoPauloDateKey(new Date('2026-12-18T02:59:59.000Z')), '2026-12-17');
+  assert.equal(getSaoPauloDateKey(new Date('2026-12-18T03:00:00.000Z')), '2026-12-18');
 });
 
 test('monthly summary uses payment confirmation date and ignores missing dates and amounts', () => {
@@ -78,7 +84,6 @@ test('monthly summary uses payment confirmation date and ignores missing dates a
       revenueCents: 0,
       passengersWithoutAmount: 0,
       feeReportedCents: 0,
-      feeEstimatedCents: 0,
       feeUnavailableTransactions: 0,
       mercadoPagoFeeCents: 0,
       revenue: 0,
@@ -89,9 +94,8 @@ test('monthly summary uses payment confirmation date and ignores missing dates a
       revenueCents: 11025,
       passengersWithoutAmount: 1,
       feeReportedCents: 125,
-      feeEstimatedCents: 79,
-      feeUnavailableTransactions: 0,
-      mercadoPagoFeeCents: 204,
+      feeUnavailableTransactions: 1,
+      mercadoPagoFeeCents: 125,
       revenue: 110.25,
     },
   ]);
@@ -122,4 +126,23 @@ test('monthly profits subtract monthly expenses and Mercado Pago fees', () => {
       profitCents: -2300,
     },
   ]);
+});
+
+test('monthly profit subtracts expenses and reported fees when a real fee is missing', () => {
+  assert.deepEqual(summarizeMonthlyProfits([
+    {
+      month: '2026-12',
+      revenueCents: 5000,
+      mercadoPagoFeeCents: 0,
+      feeUnavailableTransactions: 1,
+    },
+  ], new Map([['2026-12', 1000]])), [{
+    month: '2026-12',
+    revenueCents: 5000,
+    mercadoPagoFeeCents: 0,
+    feeUnavailableTransactions: 1,
+    expenseCents: 1000,
+    totalExpenseCents: 1000,
+    profitCents: 4000,
+  }]);
 });

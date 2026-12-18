@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  estimateMercadoPagoFeeAmount,
-  getMercadoPagoCollectorFeeAmount,
-} from "./mercadoPagoFee.ts";
+import { getMercadoPagoCollectorFeeAmount } from "./mercadoPagoFee.ts";
 
 test("sums Mercado Pago fees paid by the collector", () => {
   assert.equal(getMercadoPagoCollectorFeeAmount([
@@ -27,9 +24,3 @@ test("rejects invalid Mercado Pago fee amounts", () => {
   );
 });
 
-test("estimates fees only for supported Pix and credit payments", () => {
-  assert.equal(estimateMercadoPagoFeeAmount("pix", "pix", 100), 0.99);
-  assert.equal(estimateMercadoPagoFeeAmount("credit_card", "credit_card", 100), 4.98);
-  assert.equal(estimateMercadoPagoFeeAmount("credit_card", "debit_card", 100), null);
-  assert.equal(estimateMercadoPagoFeeAmount("pix", "pix", Number.NaN), null);
-});

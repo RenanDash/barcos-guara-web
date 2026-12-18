@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import BrandFooter from '../components/BrandFooter';
 import CancellationManagement from '../components/CancellationManagement';
 import ManagementError from '../components/ManagementError';
 import LoadingScreen from '../components/LoadingScreen';
@@ -65,6 +64,7 @@ import {
   scheduleExpenseAmountAdjustment,
   saveExpenses,
 } from '../data/expenseStorage';
+import { getSaoPauloDateKey } from '../data/monthlySales';
 import {
   formatBrazilianPhone,
   formatCurrencyInput,
@@ -100,11 +100,7 @@ function createId() {
 }
 
 function todayValue() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+  return getSaoPauloDateKey();
 }
 
 function toDateInputValue(date) {
@@ -1461,7 +1457,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             <LoadingScreen message="Carregando dados..." inline />
           </main>
         </div>
-        <BrandFooter above="management" />
       </div>
     );
   }
@@ -1510,7 +1505,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
             </section>
           </main>
         </div>
-        <BrandFooter above="management" />
       </div>
     );
   }
@@ -1523,12 +1517,12 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
   const editingTrip = dialog?.mode === 'edit'
     ? dialogTrips.find((trip) => trip.id === dialog.tripId)
     : null;
-  const now = new Date();
-  const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const today = todayValue();
+  const currentMonthStart = `${today.slice(0, 7)}-01`;
   const monthExpenses = getExpenseOccurrences(
     expenseState.expenses,
     currentMonthStart,
-    todayValue(),
+    today,
   );
   const monthExpensesTotal = monthExpenses.reduce((total, expense) => total + expense.amount, 0);
   const expenseGroups = [
@@ -1543,7 +1537,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
       expenses: expenseState.expenses.filter((expense) => !expense.recurring),
     },
   ].filter((group) => group.expenses.length > 0);
-  const today = todayValue();
   const nextExpenseMonthStart = getNextMonthStartDate(today);
   const paymentStatusLabels = {
     not_required: 'Reserva sem cobrança online',
@@ -1896,6 +1889,27 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           <ManagerMoreContent />
         ) : (
         <section className="management-settings-grid" aria-label="Acessos rápidos">
+          <Link className="management-shortcut" to="/gerenciamento/calendario">
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 10h18" />
+                <path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Calendário</span>
+            <span>Consultar viagens agendadas</span>
+          </Link>
+          <Link className="management-shortcut" to="/gerenciamento/reservas">
+            <span className="management-shortcut__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <rect x="4" y="4" width="16" height="17" rx="2" />
+                <path d="M8 2v4m8-4v4M4 9h16M8 13h3m-3 4h8" />
+              </svg>
+            </span>
+            <span className="management-shortcut__title">Reservas</span>
+            <span>Consultar reservas da empresa</span>
+          </Link>
           <button
             className="management-shortcut"
             type="button"
@@ -2017,7 +2031,7 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
                           : dialog.mode === 'category'
                             ? 'Gerencie este tipo de viagem, incluindo a imagem exibida ao cliente.'
                             : dialog.mode === 'mercado-pago'
-                            ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente. O dashboard mostra o acumulado das taxas informadas pelo Mercado Pago e estima pagamentos sem tarifa registrada usando 0,99% no Pix e 4,98% no crédito à vista. Parcelamentos e condições da conta podem alterar a tarifa real.'
+                            ? 'Conecte a conta que receberá os pagamentos das reservas deste cliente. O dashboard registra somente as tarifas reais informadas pelo Mercado Pago; pagamentos sem tarifa retornada ficam sinalizados como indisponíveis.'
                               : dialog.mode === 'primary-color'
                                 ? 'Escolha a cor dos botões e destaques na página pública do cliente.'
                                 : dialog.mode === 'whatsapp'
@@ -3111,7 +3125,6 @@ function ManagementPage({ client, onLogout, onClientUpdate }) {
           </>
         )}
       </dialog>
-      <BrandFooter above="management" />
     </div>
   );
 }

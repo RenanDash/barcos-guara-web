@@ -10,6 +10,7 @@ import {
   summarizeUpcomingTrips,
   getAvailableMercadoPagoFeeSummary,
   sumMercadoPagoFeeCents,
+  sumTaxExpenseCents,
   summarizeMercadoPagoFees,
 } from './dashboardSummary.js';
 
@@ -27,7 +28,7 @@ test('keeps failed or pending fee history unavailable instead of dereferencing a
   assert.equal(getAvailableMercadoPagoFeeSummary({
     loading: true,
     error: '',
-    summary: { reportedCents: 0, estimatedCents: 0 },
+    summary: { reportedCents: 0 },
   }), null);
 });
 
@@ -40,7 +41,20 @@ test('sums reported Mercado Pago fees and ignores missing or invalid values', ()
   ]), 205);
 });
 
-test('uses stored estimates and prefers reported Mercado Pago fees', () => {
+test('category taxes and period tax total use the same reported fees and recorded expenses', () => {
+  const expenses = [
+    { category: 'taxas', amount: '0.11' },
+    { category: 'marinheiro', amount: '20.00' },
+  ];
+  const payments = [
+    { payment_method: 'pix', mercadopago_fee_amount: '0.07', mercadopago_fee_estimated_amount: '9.99' },
+    { payment_method: 'credit_card', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.50' },
+  ];
+
+  assert.equal(sumTaxExpenseCents(expenses, payments), 18);
+});
+
+test('uses only reported Mercado Pago fees and marks estimates as unavailable', () => {
   assert.deepEqual(summarizeMercadoPagoFees([
     { payment_method: 'pix', payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.01' },
     { payment_method: 'pix', payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: '0.02' },
@@ -50,13 +64,12 @@ test('uses stored estimates and prefers reported Mercado Pago fees', () => {
     { payment_method: null, payment_type: 'pix', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: null },
     { payment_method: 'credit_card', payment_type: 'credit_card', mercadopago_fee_amount: null, mercadopago_fee_estimated_amount: null },
   ]), {
-    estimatedCents: 53,
     reportedCents: 7,
-    unavailableTransactions: 1,
+    unavailableTransactions: 5,
   });
 });
 
-test('does not recalculate a missing historical estimate while reading the dashboard', () => {
+test('marks historical payments without a reported provider fee as unavailable', () => {
   assert.deepEqual(summarizeMercadoPagoFees([{
     payment_method: 'pix',
     payment_type: 'pix',
@@ -64,7 +77,6 @@ test('does not recalculate a missing historical estimate while reading the dashb
     mercadopago_fee_amount: null,
     mercadopago_fee_estimated_amount: null,
   }]), {
-    estimatedCents: 0,
     reportedCents: 0,
     unavailableTransactions: 1,
   });

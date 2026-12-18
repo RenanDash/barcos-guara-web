@@ -1,8 +1,7 @@
 import { fetchAllSupabaseRows, formatSupabaseError, getSupabase } from './supabase';
 import { getSaoPauloDateStartTimestamp } from './monthlySales';
 
-const PAYMENT_FIELDS = 'payment_method, payment_type, payment_amount, passengers, payment_confirmed_at, mercadopago_fee_amount, mercadopago_fee_estimated_amount';
-const FEE_HISTORY_FIELDS = 'payment_method, payment_type, payment_amount, mercadopago_fee_amount, mercadopago_fee_estimated_amount';
+const PAYMENT_FIELDS = 'payment_method, payment_type, payment_amount, passengers, payment_confirmed_at, mercadopago_fee_amount';
 const OPERATION_FIELDS = 'travel_date, trip_id, trip_kind, route, departure, passengers, payment_status, payment_amount, payment_type, payment_expires_at, capacity_snapshot';
 const PAID_UPCOMING_FIELDS = 'travel_date, trip_id, trip_kind, route, departure, passengers, payment_status, payment_amount';
 
@@ -57,15 +56,6 @@ export async function getManagerCustomerCounts(clientSlug, startDate, endDate) {
   }
 
   return { newCustomers, returningCustomers };
-}
-
-export async function getPaidPaymentFeeHistory(clientSlug) {
-  return fetchAllSupabaseRows(() => getSupabase()
-    .from('bookings')
-    .select(FEE_HISTORY_FIELDS)
-    .eq('client_slug', clientSlug)
-    .eq('payment_status', 'paid')
-    .order('id'));
 }
 
 export async function getPaidBookingsToRealize(clientSlug, startDate) {

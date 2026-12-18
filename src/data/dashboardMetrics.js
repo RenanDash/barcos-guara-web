@@ -180,6 +180,7 @@ export function buildDashboardTrend({
         refundCents: 0,
         expenseCents: 0,
         feeCents: 0,
+        feeUnavailableTransactions: 0,
         profitCents: 0,
         sales: 0,
         cancellations: 0,
@@ -196,7 +197,8 @@ export function buildDashboardTrend({
     const revenueCents = toCents(payment.payment_amount);
     if (revenueCents !== null) bucket.revenueCents += revenueCents;
     const feeSummary = summarizeMercadoPagoFees([payment]);
-    bucket.feeCents += feeSummary.reportedCents + feeSummary.estimatedCents;
+    bucket.feeCents += feeSummary.reportedCents;
+    bucket.feeUnavailableTransactions += feeSummary.unavailableTransactions;
     bucket.sales += 1;
   });
 
@@ -225,13 +227,17 @@ export function buildDashboardTrend({
   return [...buckets.values()].map((bucket) => {
     const netRevenueCents = bucket.revenueCents - bucket.refundCents;
     const totalExpenses = bucket.expenseCents + bucket.feeCents;
-    const profitCents = netRevenueCents - totalExpenses;
+    const profitCents = bucket.feeUnavailableTransactions > 0
+      ? null
+      : netRevenueCents - totalExpenses;
     return {
       ...bucket,
       netRevenueCents,
       totalExpenses,
       profitCents,
-      marginPercentage: netRevenueCents > 0 ? (profitCents / netRevenueCents) * 100 : null,
+      marginPercentage: netRevenueCents > 0 && profitCents !== null
+        ? (profitCents / netRevenueCents) * 100
+        : null,
     };
   });
 }

@@ -21,25 +21,3 @@ export function getMercadoPagoCollectorFeeAmount(
   return Math.round(total * 100) / 100;
 }
 
-export function estimateMercadoPagoFeeAmount(
-  paymentMethod: string,
-  paymentType: string | null | undefined,
-  paymentAmount: number,
-): number | null {
-  const rateBasisPoints = paymentMethod === "pix" && paymentType === "pix"
-    ? 99
-    : paymentMethod === "credit_card" && paymentType === "credit_card"
-      ? 498
-      : null;
-  const paymentCents = Math.round(paymentAmount * 100);
-  if (
-    rateBasisPoints === null
-    || !Number.isSafeInteger(paymentCents)
-    || paymentCents < 0
-  ) {
-    return null;
-  }
-
-  const feeCents = Math.round((paymentCents * rateBasisPoints) / 10_000);
-  return Number.isSafeInteger(feeCents) ? feeCents / 100 : null;
-}
