@@ -169,7 +169,13 @@ function ClientPage({ client, initialClientLoading = false }) {
   const today = new Date();
   const minDate = toDateInputValue(today);
   const maxDateValue = new Date(today);
-  maxDateValue.setDate(maxDateValue.getDate() + 10);
+  const maxDateDay = maxDateValue.getDate();
+  maxDateValue.setDate(1);
+  maxDateValue.setMonth(maxDateValue.getMonth() + 3);
+  maxDateValue.setDate(Math.min(
+    maxDateDay,
+    new Date(maxDateValue.getFullYear(), maxDateValue.getMonth() + 1, 0).getDate(),
+  ));
   const maxDate = toDateInputValue(maxDateValue);
   const [scheduleState, setScheduleState] = useState({ config: null, error: '', loading: true });
   const [tripAvailability, setTripAvailability] = useState({
@@ -1193,7 +1199,7 @@ function ClientPage({ client, initialClientLoading = false }) {
           </button>
           <SectionHeading
             label="Escolha uma data"
-            info="Selecione uma data entre hoje e os próximos 10 dias."
+            info="Selecione uma data entre hoje e os próximos 3 meses."
             usePortal={false}
           >
             Escolha uma data

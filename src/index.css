@@ -4283,9 +4283,101 @@ button.boat-seat:hover {
 }
 
 .management-saved-trip.customer-booking-trip--upcoming {
-  border-color: #b7d1ec;
-  background: #eff6fd;
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  border-color: #38536a;
+  border-radius: 18px;
+  color: #e5edf8;
+  background: #24384b;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
   transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.customer-booking-ticket__header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px 20px;
+  border-bottom: 2px dashed rgba(255, 255, 255, 0.55);
+  color: #fff;
+  background: linear-gradient(120deg, #123b68, #0b2a4d);
+}
+
+.customer-booking-ticket__header > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.customer-booking-ticket__header strong {
+  color: inherit;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.customer-booking-ticket__header span {
+  color: #f5f8ff;
+  font-size: 0.93rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.customer-booking-ticket__header svg {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+
+.customer-booking-ticket__header::before,
+.customer-booking-ticket__header::after {
+  position: absolute;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #38536a;
+  border-radius: 50%;
+  background: var(--card);
+  content: "";
+  transform: translateY(50%);
+}
+
+.customer-booking-ticket__header::before {
+  left: -13px;
+}
+
+.customer-booking-ticket__header::after {
+  right: -13px;
+}
+
+.customer-booking-ticket__details {
+  display: grid;
+  gap: 9px;
+  padding: 17px 22px 20px;
+  background: linear-gradient(145deg, #24384b, #1d3042);
+}
+
+.customer-booking-trip--past .customer-booking-ticket__header,
+.customer-booking-trip--past .customer-booking-ticket__header > div,
+.customer-booking-trip--past .customer-booking-ticket__details {
+  display: contents;
+}
+
+.customer-booking-trip--past .customer-booking-ticket__header svg {
+  display: none;
+}
+
+.management-saved-trip.customer-booking-trip--past .customer-booking-ticket__header strong,
+.management-saved-trip.customer-booking-trip--past .customer-booking-ticket__header span {
+  color: #000;
 }
 
 .management-saved-trip.customer-booking-trip--past {
@@ -4408,6 +4500,17 @@ button.boat-seat:hover {
 
 .management-saved-trip span {
   color: var(--muted);
+}
+
+.management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__header span {
+  color: #f5f8ff;
+  font-weight: 600;
+}
+
+.management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__details > span {
+  color: #f5f8ff;
+  font-size: 0.96rem;
+  font-weight: 600;
 }
 
 .management-booking-customer {
@@ -4577,6 +4680,14 @@ button.boat-seat:hover {
   color: var(--text);
   font-size: 0.86rem;
   font-weight: 600;
+}
+
+.customer-booking-trip--upcoming .customer-booking-created span {
+  color: #c2d0e2;
+}
+
+.customer-booking-trip--upcoming .customer-booking-created time {
+  color: #f5f8ff;
 }
 
 .app-loading {
@@ -5445,7 +5556,7 @@ button.boat-seat:hover {
 }
 
 .dashboard-monthly-chart__bar {
-  width: min(24px, 62%);
+  width: min(30px, 77.5%);
   justify-self: center;
   align-self: end;
   border-radius: 4px 4px 0 0;
@@ -7121,15 +7232,61 @@ button.boat-seat:hover {
   }
 
   .management-saved-trip.customer-booking-trip--upcoming {
-    border-color: #38536a;
-    color: var(--text);
-    background: #24384b;
+    border-color: #82afe8;
+    color: #172437;
+    background: #e6f0ff;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16);
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__header {
+    background: linear-gradient(120deg, #2563eb, #1e40af);
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__header::before,
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__header::after {
+    border-color: #82afe8;
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__details {
+    background: linear-gradient(145deg, #eaf3ff, #d9eaff);
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-ticket__details > span {
+    color: #172437;
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-reference {
+    border-color: #c5dafa;
+    background: rgba(255, 255, 255, 0.88);
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-reference__details span,
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-created span {
+    color: #526984;
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-reference__details code,
+  .management-saved-trip.customer-booking-trip--upcoming .customer-booking-created time {
+    color: #172437;
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-cancellation-history__item {
+    border-color: #f0c4c6;
+  }
+
+  .management-saved-trip.customer-booking-trip--upcoming .customer-cancellation-history__item > span {
+    color: #fecaca;
   }
 
   .management-saved-trip.customer-booking-trip--past {
     border-color: #494950;
     color: #b8b8bf;
     background: #303035;
+  }
+
+  .management-saved-trip.customer-booking-trip--past .customer-booking-ticket__header strong,
+  .management-saved-trip.customer-booking-trip--past .customer-booking-ticket__header span {
+    color: #b8b8bf;
   }
 
   .management-category .section-head p,

@@ -41,9 +41,9 @@ const currency = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
-const compactNumber = new Intl.NumberFormat('pt-BR', {
-  notation: 'compact',
-  maximumSignificantDigits: 2,
+const decimalNumber = new Intl.NumberFormat('pt-BR', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 const PAYMENT_TYPE_LABELS = {
@@ -101,10 +101,6 @@ function formatPeriod({ startDate, endDate }) {
 
 function formatCents(cents) {
   return currency.format(cents / 100);
-}
-
-function formatCompactCents(cents) {
-  return compactNumber.format(cents / 100);
 }
 
 function sumExpenseCents(expenses) {
@@ -305,7 +301,7 @@ function MonthlyProfitPanel({ state }) {
                 aria-label={details}
               >
                 <strong className={item.profitCents !== null && item.profitCents < 0 ? 'is-negative' : undefined}>
-                  {item.profitCents === null ? '—' : formatCompactCents(item.profitCents)}
+                  {item.profitCents === null ? '—' : decimalNumber.format(item.profitCents / 100)}
                 </strong>
                 <div className="dashboard-monthly-chart__plot" aria-hidden="true">
                   <span

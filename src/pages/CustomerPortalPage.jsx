@@ -1154,167 +1154,175 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                             className={`management-saved-trip customer-booking-trip customer-booking-trip--${isTravelPast ? 'past' : 'upcoming'}`}
                             key={booking.id}
                           >
-                            <strong>{booking.route}</strong>
-                            <span>
-                              {formatTravelDate(booking.travel_date)} · {formatTripTime(booking.departure)}
-                            </span>
-                            <div className="customer-booking-reference">
-                              <div className="customer-booking-reference__details">
-                                <span>{bookingReferenceLabel}</span>
-                                <code>{bookingReference}</code>
+                            <header className="customer-booking-ticket__header">
+                              <div>
+                                <strong>{booking.route}</strong>
+                                <span>
+                                  {formatTravelDate(booking.travel_date)} · {formatTripTime(booking.departure)}
+                                </span>
                               </div>
-                              <button
-                                className="button button--secondary customer-booking-reference__copy"
-                                type="button"
-                                onClick={() => copyBookingId(bookingReference)}
-                              >
-                                {copiedBookingId === bookingReference
-                                  ? 'Copiado!'
-                                  : hasBookingNumber
-                                    ? 'Copiar número'
-                                    : 'Copiar ID'}
-                              </button>
-                            </div>
-                            {bookingIdCopyError === bookingReference && (
-                              <ManagementError message="Não foi possível copiar. Selecione e copie o código manualmente." />
-                            )}
-                            <div className="customer-booking-created">
-                              <span>Pedido feito em</span>
-                              <time dateTime={booking.created_at}>
-                                {formatBookingDateTime(booking.created_at)}
-                              </time>
-                            </div>
-                            <span>{formatCountLabel(booking.passengers, 'passageiro', 'passageiros')}</span>
-                            <span>
-                              {booking.payment_status === 'not_required' && booking.promotion_code_snapshot
-                                ? 'Cupom aplicado · sem cobrança'
-                                : paymentLabels[booking.payment_status] ?? booking.payment_status}
-                            </span>
-                            {booking.payment_amount !== null && (
-                              <span>
-                                Total: {new Intl.NumberFormat('pt-BR', {
-                                  style: 'currency',
-                                  currency: 'BRL',
-                                }).format(booking.payment_amount)}
-                              </span>
-                            )}
-                            {booking.promotion_code_snapshot && (
-                              <span>
-                                Cupom {booking.promotion_code_snapshot} · desconto{' '}
-                                {new Intl.NumberFormat('pt-BR', {
-                                  style: 'currency',
-                                  currency: 'BRL',
-                                }).format(booking.promotion_discount ?? 0)}
-                              </span>
-                            )}
-                            {booking.payment_status === 'pending' && booking.payment_method === 'pix' && (
-                              <>
+                              <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                                <path d="M7 29h34L35 17H13L7 29Z" />
+                                <path d="M24 7v18m-8-6h16M5 35c4-3 8-3 12 0s8 3 12 0 8-3 14 0" />
+                              </svg>
+                            </header>
+                            <div className="customer-booking-ticket__details">
+                              <div className="customer-booking-reference">
+                                <div className="customer-booking-reference__details">
+                                  <span>{bookingReferenceLabel}</span>
+                                  <code>{bookingReference}</code>
+                                </div>
                                 <button
-                                  className="button button--secondary customer-pending-pix__toggle"
+                                  className="button button--secondary customer-booking-reference__copy"
                                   type="button"
-                                  disabled={pendingPixLoadingId !== ''}
-                                  aria-expanded={pendingPixBookingId === booking.id && pendingPix !== null}
-                                  aria-controls={`pending-pix-${booking.id}`}
-                                  onClick={() => openPendingPix(booking)}
+                                  onClick={() => copyBookingId(bookingReference)}
                                 >
-                                  {pendingPixLoadingId === booking.id
-                                    ? 'Buscando Pix...'
-                                    : pendingPixBookingId === booking.id && pendingPix
-                                      ? 'Ocultar Pix'
-                                      : 'Ver Pix pendente'}
+                                  {copiedBookingId === bookingReference
+                                    ? 'Copiado!'
+                                    : hasBookingNumber
+                                      ? 'Copiar número'
+                                      : 'Copiar ID'}
                                 </button>
-                                {pendingPixBookingId === booking.id && pendingPix && (
-                                  <section
-                                    className="customer-pending-pix"
-                                    id={`pending-pix-${booking.id}`}
-                                    aria-label="Pix pendente"
+                              </div>
+                              {bookingIdCopyError === bookingReference && (
+                                <ManagementError message="Não foi possível copiar. Selecione e copie o código manualmente." />
+                              )}
+                              <div className="customer-booking-created">
+                                <span>Pedido feito em</span>
+                                <time dateTime={booking.created_at}>
+                                  {formatBookingDateTime(booking.created_at)}
+                                </time>
+                              </div>
+                              <span>{formatCountLabel(booking.passengers, 'passageiro', 'passageiros')}</span>
+                              <span>
+                                {booking.payment_status === 'not_required' && booking.promotion_code_snapshot
+                                  ? 'Cupom aplicado · sem cobrança'
+                                  : paymentLabels[booking.payment_status] ?? booking.payment_status}
+                              </span>
+                              {booking.payment_amount !== null && (
+                                <span>
+                                  Total: {new Intl.NumberFormat('pt-BR', {
+                                    style: 'currency',
+                                    currency: 'BRL',
+                                  }).format(booking.payment_amount)}
+                                </span>
+                              )}
+                              {booking.promotion_code_snapshot && (
+                                <span>
+                                  Cupom {booking.promotion_code_snapshot} · desconto{' '}
+                                  {new Intl.NumberFormat('pt-BR', {
+                                    style: 'currency',
+                                    currency: 'BRL',
+                                  }).format(booking.promotion_discount ?? 0)}
+                                </span>
+                              )}
+                              {booking.payment_status === 'pending' && booking.payment_method === 'pix' && (
+                                <>
+                                  <button
+                                    className="button button--secondary customer-pending-pix__toggle"
+                                    type="button"
+                                    disabled={pendingPixLoadingId !== ''}
+                                    aria-expanded={pendingPixBookingId === booking.id && pendingPix !== null}
+                                    aria-controls={`pending-pix-${booking.id}`}
+                                    onClick={() => openPendingPix(booking)}
                                   >
-                                    <p>Escaneie o QR Code ou copie o código Pix.</p>
-                                    {pendingPixExpiration && (
-                                      <p className="customer-pending-pix__expires">
-                                        QR Code válido até às <strong>{pendingPixExpiration}</strong>.
-                                      </p>
-                                    )}
-                                    {pendingPix.qrCodeBase64 && (
-                                      <img
-                                        className="booking-payment__qr"
-                                        src={`data:image/png;base64,${pendingPix.qrCodeBase64}`}
-                                        alt="QR Code Pix da passagem"
-                                        width="240"
-                                        height="240"
-                                      />
-                                    )}
-                                    <p className="booking-payment__total">
-                                      <span>Total do pedido</span>
-                                      <strong>
-                                        {new Intl.NumberFormat('pt-BR', {
-                                          style: 'currency',
-                                          currency: 'BRL',
-                                        }).format(pendingPix.amount)}
-                                      </strong>
-                                    </p>
-                                    <textarea
-                                      className="customer-pending-pix__code"
-                                      aria-label="Pix Copia e Cola"
-                                      readOnly
-                                      rows={3}
-                                      value={pendingPix.pixCopyPaste}
-                                    />
-                                    <button
-                                      className="button button--primary booking-payment__copy"
-                                      type="button"
-                                      onClick={copyPendingPix}
+                                    {pendingPixLoadingId === booking.id
+                                      ? 'Buscando Pix...'
+                                      : pendingPixBookingId === booking.id && pendingPix
+                                        ? 'Ocultar Pix'
+                                        : 'Ver Pix pendente'}
+                                  </button>
+                                  {pendingPixBookingId === booking.id && pendingPix && (
+                                    <section
+                                      className="customer-pending-pix"
+                                      id={`pending-pix-${booking.id}`}
+                                      aria-label="Pix pendente"
                                     >
-                                      {copiedPendingPix ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
-                                    </button>
-                                    <p className="customer-pending-pix__status" role="status">
-                                      Aguardando confirmação do pagamento.
-                                    </p>
-                                  </section>
-                                )}
-                                {pendingPixBookingId === booking.id && pendingPixLoadingId === '' && pendingPixError && (
-                                  <ManagementError message={pendingPixError} />
-                                )}
-                              </>
-                            )}
-                            {bookingCancellations.length > 0 && (
-                              <section className="customer-cancellation-history" aria-label="Histórico de cancelamentos">
-                                <strong>Cancelamentos</strong>
-                                {bookingCancellations.map((request) => (
-                                  <div className="customer-cancellation-history__item" key={request.id}>
-                                    {request.source === 'manager_trip' && (
-                                      <span>Viagem cancelada pela empresa</span>
-                                    )}
-                                    <span>
-                                      {formatCountLabel(request.passenger_count, 'passagem', 'passagens')}
-                                      {' · '}{getCancellationStatusLabel(request.status)}
-                                    </span>
-                                    <span>
-                                      Reembolso: {formatCancellationCurrency(
-                                        request.actual_refund_amount ?? request.refund_amount,
+                                      <p>Escaneie o QR Code ou copie o código Pix.</p>
+                                      {pendingPixExpiration && (
+                                        <p className="customer-pending-pix__expires">
+                                          QR Code válido até às <strong>{pendingPixExpiration}</strong>.
+                                        </p>
                                       )}
-                                    </span>
-                                    {request.failure_reason && (
-                                      <ManagementError message={request.failure_reason} />
-                                    )}
-                                    {request.status === 'refund_pending' && request.payment_mode === 'automatic' && (
+                                      {pendingPix.qrCodeBase64 && (
+                                        <img
+                                          className="booking-payment__qr"
+                                          src={`data:image/png;base64,${pendingPix.qrCodeBase64}`}
+                                          alt="QR Code Pix da passagem"
+                                          width="240"
+                                          height="240"
+                                        />
+                                      )}
+                                      <p className="booking-payment__total">
+                                        <span>Total do pedido</span>
+                                        <strong>
+                                          {new Intl.NumberFormat('pt-BR', {
+                                            style: 'currency',
+                                            currency: 'BRL',
+                                          }).format(pendingPix.amount)}
+                                        </strong>
+                                      </p>
+                                      <textarea
+                                        className="customer-pending-pix__code"
+                                        aria-label="Pix Copia e Cola"
+                                        readOnly
+                                        rows={3}
+                                        value={pendingPix.pixCopyPaste}
+                                      />
                                       <button
-                                        className="button button--secondary"
+                                        className="button button--primary booking-payment__copy"
                                         type="button"
-                                        disabled={loadingCancellationId === booking.id}
-                                        onClick={() => handleCancellationStatusRefresh(request, booking.id)}
+                                        onClick={copyPendingPix}
                                       >
-                                        {loadingCancellationId === booking.id
-                                          ? 'Atualizando...'
-                                          : 'Atualizar status do reembolso'}
+                                        {copiedPendingPix ? 'Pix copiado!' : 'Copiar Pix Copia e Cola'}
                                       </button>
-                                    )}
-                                  </div>
-                                ))}
-                              </section>
-                            )}
-                            {canRequestCancellation && (
-                              <>
+                                      <p className="customer-pending-pix__status" role="status">
+                                        Aguardando confirmação do pagamento.
+                                      </p>
+                                    </section>
+                                  )}
+                                  {pendingPixBookingId === booking.id && pendingPixLoadingId === '' && pendingPixError && (
+                                    <ManagementError message={pendingPixError} />
+                                  )}
+                                </>
+                              )}
+                              {bookingCancellations.length > 0 && (
+                                <section className="customer-cancellation-history" aria-label="Histórico de cancelamentos">
+                                  <strong>Cancelamentos</strong>
+                                  {bookingCancellations.map((request) => (
+                                    <div className="customer-cancellation-history__item" key={request.id}>
+                                      {request.source === 'manager_trip' && (
+                                        <span>Viagem cancelada pela empresa</span>
+                                      )}
+                                      <span>
+                                        {formatCountLabel(request.passenger_count, 'passagem', 'passagens')}
+                                        {' · '}{getCancellationStatusLabel(request.status)}
+                                      </span>
+                                      <span>
+                                        Reembolso: {formatCancellationCurrency(
+                                          request.actual_refund_amount ?? request.refund_amount,
+                                        )}
+                                      </span>
+                                      {request.failure_reason && (
+                                        <ManagementError message={request.failure_reason} />
+                                      )}
+                                      {request.status === 'refund_pending' && request.payment_mode === 'automatic' && (
+                                        <button
+                                          className="button button--secondary"
+                                          type="button"
+                                          disabled={loadingCancellationId === booking.id}
+                                          onClick={() => handleCancellationStatusRefresh(request, booking.id)}
+                                        >
+                                          {loadingCancellationId === booking.id
+                                            ? 'Atualizando...'
+                                            : 'Atualizar status do reembolso'}
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </section>
+                              )}
+                              {canRequestCancellation && (
                                 <button
                                   className="button button--danger customer-cancellation__toggle"
                                   type="button"
@@ -1324,13 +1332,13 @@ function CustomerPortalPage({ clients = [], initialClientLoading = false }) {
                                 >
                                   {activePassengerCount === 1 ? 'Cancelar passagem' : 'Cancelar passagens'}
                                 </button>
-                              </>
-                            )}
-                            {cancellationMessages[booking.id] && (
-                              <p className="management-success" role="status">
-                                {cancellationMessages[booking.id]}
-                              </p>
-                            )}
+                              )}
+                              {cancellationMessages[booking.id] && (
+                                <p className="management-success" role="status">
+                                  {cancellationMessages[booking.id]}
+                                </p>
+                              )}
+                            </div>
                           </article>
                         );
                       })}
