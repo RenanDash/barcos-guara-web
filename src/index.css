@@ -9232,6 +9232,44 @@ html[data-admin-theme='dark'] .manager-content .dashboard-monthly-chart__item > 
   vertical-align: top;
 }
 
+html[data-admin-theme='dark'] .manager-content :is(
+  .accountant-heading,
+  .accountant-period,
+  .accountant-table-section
+) {
+  border-color: #26364b;
+  color: #e5edf8;
+  background: #151f2f;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.16);
+}
+
+html[data-admin-theme='dark'] .accountant-summary {
+  background: #26364b;
+}
+
+html[data-admin-theme='dark'] .accountant-summary article {
+  background: #151f2f;
+}
+
+html[data-admin-theme='dark'] .accountant-summary article > span {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .accountant-summary article > strong {
+  color: #e5edf8;
+}
+
+html[data-admin-theme='dark'] .accountant-heading p,
+html[data-admin-theme='dark'] .accountant-table-section p {
+  color: #a7b6c9;
+}
+
+html[data-admin-theme='dark'] .accountant-table-section th,
+html[data-admin-theme='dark'] .accountant-table-section td {
+  border-bottom-color: #26364b;
+  color: #e5edf8;
+}
+
 @media (max-width: 760px) {
   .accountant-heading {
     display: grid;
