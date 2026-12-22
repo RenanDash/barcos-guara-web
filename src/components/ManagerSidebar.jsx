@@ -17,6 +17,12 @@ const navigationItems = [
     icon: <><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 7-8" /></>,
   },
   {
+    key: 'accounting',
+    label: 'Contabilidade',
+    to: '/gerenciamento/contabilidade',
+    icon: <><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M7 16V8m5 8V11m5 5V6M7 19h10" /></>,
+  },
+  {
     key: 'passengers',
     activeKeys: ['passengers', 'search'],
     label: 'Passageiros',
@@ -50,6 +56,7 @@ function ManagerSidebar({ activeSection }) {
       return (item.activeKeys ?? [item.activeKey ?? item.key]).includes(activeSection);
     }
     if (item.key === 'dashboard') return location.pathname === '/gerenciamento/dashboard';
+    if (item.key === 'accounting') return location.pathname === '/gerenciamento/contabilidade';
     if (item.key === 'home') {
       return location.pathname === '/gerenciamento'
         && !new URLSearchParams(location.search).has('section');

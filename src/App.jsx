@@ -14,6 +14,7 @@ import DashboardPage from './pages/DashboardPage';
 import MasterAdminPage from './pages/MasterAdminPage';
 import HomePage from './pages/HomePage';
 import CustomerPortalPage from './pages/CustomerPortalPage';
+import AccountantPage from './pages/AccountantPage';
 import ManagerDataPage from './pages/ManagerDataPage';
 import ManagerCalendarPage from './pages/ManagerCalendarPage';
 import LoadingScreen from './components/LoadingScreen';
@@ -91,6 +92,17 @@ function DashboardRoute({ clients, managerSlug, loading, onLogout }) {
   }
 
   return <DashboardPage client={managerClient} onLogout={onLogout} />;
+}
+
+function AccountantRoute({ clients, managerSlug, loading, onLogout }) {
+  const managerClient = clients.find((client) => client.slug === managerSlug);
+
+  if (loading) return <LoadingScreen message="Conectando ao banco..." />;
+  if (!managerClient) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <AccountantPage client={managerClient} onLogout={onLogout} />;
 }
 
 function ManagerDataRoute({ clients, managerSlug, loading, mode, onLogout }) {
@@ -215,6 +227,17 @@ function App() {
           path="/gerenciamento/dashboard"
           element={(
             <DashboardRoute
+              clients={clientsState.clients}
+              managerSlug={managerSlug}
+              loading={clientsState.loading}
+              onLogout={() => setManagerSlug(null)}
+            />
+          )}
+        />
+        <Route
+          path="/gerenciamento/contabilidade"
+          element={(
+            <AccountantRoute
               clients={clientsState.clients}
               managerSlug={managerSlug}
               loading={clientsState.loading}

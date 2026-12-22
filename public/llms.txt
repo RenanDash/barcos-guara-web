@@ -1,0 +1,110 @@
+# Táxi Náutico
+
+> Plataforma web para consultar viagens de táxi náutico, fazer reservas e acompanhar passagens.
+
+## Sobre o projeto
+
+O Táxi Náutico é uma aplicação React/Vite com dados e autenticação no Supabase. As páginas públicas permitem consultar operadores e viagens, escolher data e horário, informar os dados do passageiro e iniciar um pagamento por Pix ou cartão quando configurado pelo operador. O portal "Minhas passagens" permite consultar passagens.
+
+Este arquivo é um guia para assistentes e navegadores automatizados. Ele não substitui os dados exibidos pelo site no momento da consulta.
+
+## Ambientes oficiais
+
+- Produção: https://www.taxinautico.com.br/
+- Teste: https://taxi-nautico-teste.web.app/
+- Página sem `www` também pode ser usada: https://taxinautico.com.br/
+
+Não considere dados do ambiente de teste como dados reais de produção. Antes de orientar uma compra, identifique claramente o ambiente em uso.
+
+## Páginas públicas
+
+- [Início em produção](https://www.taxinautico.com.br/)
+- [Minhas passagens em produção](https://www.taxinautico.com.br/minhas-passagens)
+- [Início no ambiente de teste](https://taxi-nautico-teste.web.app/)
+
+Páginas de operadores usam caminhos de uma única seção no formato `/<slug-do-operador>`, por exemplo `/renanzinho`. Descubra o slug na página inicial ou no endereço fornecido pelo operador; não use uma lista fixa ou inventada.
+
+## Operador demonstrativo Renanzinho
+
+Quando o ambiente de teste estiver configurado com o banco de demonstração do repositório, o operador demonstrativo pode aparecer como `/renanzinho`. O seed de demonstração contém uma viagem fictícia de `Guaraqueçaba → Paranaguá`, mas não deve ser apresentada como operação comercial real. Antes de comprar em teste, leia na página:
+
+- a data exibida e permitida;
+- a rota e o sentido;
+- o horário;
+- o preço por passageiro;
+- a disponibilidade;
+- os pontos de embarque e desembarque, se forem mostrados;
+- o WhatsApp ou outro contato, se forem mostrados.
+
+Os dados deste ambiente podem ter sido alterados, removidos ou substituídos. Se o calendário não tiver datas ou a disponibilidade falhar, informe isso e não afirme que não existem viagens sem verificar o erro exibido.
+
+## Fluxo de compra na página do operador
+
+1. Abra `/` ou o link público do operador informado pelo usuário.
+2. Na página do operador, escolha uma data no calendário. O formulário informa o período disponível.
+3. Leia os cartões ou resultados da data selecionada e confirme origem, destino, sentido, horário, preço por passageiro e vagas.
+4. Clique em `Comprar passagem` no horário escolhido.
+5. Preencha `Nome`, `Telefone` e `E-mail`, ou use a conta Google quando essa opção estiver disponível. Não peça dados além dos solicitados pelo formulário.
+6. Clique em `Continuar para cupom e regras`.
+7. Se houver cupom ou política de cancelamento, revise o desconto e as regras. Aceite a política somente após o usuário autorizá-la e a página exigir o aceite.
+8. Clique em `Continuar para pagamento`.
+9. Confirme rota, data, passageiros e valor total.
+10. Escolha uma das formas realmente oferecidas pela página: Pix ou `Cartão de crédito ou débito`.
+11. Use `Gerar Pix` ou `Pagar com cartão`.
+12. Só considere a ação concluída quando a página mostrar uma confirmação própria, um erro ou um status verificável de pagamento.
+
+Os rótulos podem mudar. Localize controles pelo texto, papel e contexto na página atual em vez de depender de posições fixas.
+
+## Pagamento e autorização
+
+Um agente pode navegar e preparar o checkout, mas não deve iniciar cobrança ou pagar em nome do usuário sem autorização explícita para aquela viagem, data, quantidade e valor.
+
+- Para Pix, não leia, não cole, não publique nem faça a IA repetir código Pix, QR Code ou chave Pix em respostas de texto. Informe ao usuário o que a página solicita e permita que ele conclua o pagamento em ambiente seguro.
+- Para cartão, não solicite nem digite número completo, validade, código de segurança ou senha sem uma ação humana segura e autorizada. Quando o ambiente fornecer um iframe ou checkout seguro hospedado pelo provedor, siga as instruções visuais da página.
+- Não peça dados pessoais desnecessários ou dados sensíveis em conversas.
+- Não apresente uma reserva como paga apenas porque o checkout abriu, um Pix foi gerado ou um status anterior apareceu.
+
+## Como interpretar resultados
+
+- `Comprar passagem`: horário selecionado disponível para iniciar a reserva.
+- `Horário indisponível`, `Passagem esgotada` ou indisponibilidade equivalente: não prossiga com aquele horário.
+- `Pagamento aprovado!`, `Pagamento confirmado` ou mensagem equivalente na página: confirme os detalhes da reserva antes de informar sucesso.
+- Pix aguardando confirmação: o pagamento pode estar pendente; não afirmar aprovação.
+- Falha técnica ou status desconhecido: não presumir causa. Reportar o texto/status visível e indicar ao usuário consultar o operador ou tentar novamente sem iniciar novo pagamento enquanto houver cobrança pendente.
+
+## Dados que devem ser consultados ao vivo
+
+Sempre confirme ao vivo:
+
+- operador e slug;
+- ambiente;
+- rota e sentido;
+- data e dias de operação;
+- horário de saída;
+- preço por passageiro e valor total;
+- vagas disponíveis;
+- pontos de embarque e desembarque;
+- contatos exibidos pelo operador;
+- formas de pagamento disponíveis;
+- políticas e promoções aplicadas.
+
+Não invente horários, preços, pontos de embarque, WhatsApp, dias de operação ou disponibilidade. Preços e horários podem variar por operador e data.
+
+## Contato
+
+Não há um número global confirmado neste arquivo. Use somente o WhatsApp ou o contato publicado na página do operador no ambiente consultado. Não reutilize números de exemplo ou demonstração.
+
+## Minhas passagens
+
+- [Produção](https://www.taxinautico.com.br/minhas-passagens)
+- [Teste](https://taxi-nautico-teste.web.app/minhas-passagens)
+
+Use o portal somente com as informações solicitadas pela página e não apresente uma passagem como encontrada sem a resposta do sistema.
+
+## Limites para IAs
+
+- Não invente dados, rotas, operadores, vagas, pontos de embarque ou contatos.
+- Não conclua causa de falha apenas pela mensagem do cliente.
+- Não diga que uma compra foi validada apenas porque o checkout foi aberto ou o CORS passou.
+- Não realize pagamentos reais sem autorização explícita e não capture dados sensíveis em logs ou respostas.
+- Se um dado não estiver disponível na página, diga claramente que não pôde ser confirmado e sugira consultar o operador ou repetir a consulta.
