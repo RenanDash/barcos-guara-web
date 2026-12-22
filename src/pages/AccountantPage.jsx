@@ -35,6 +35,28 @@ function categoryLabel(value) {
   return EXPENSE_CATEGORIES.find((category) => category.value === value)?.label ?? value;
 }
 
+const paymentMethodLabels = {
+  credit_card: 'Cartão de crédito',
+  debit_card: 'Cartão de débito',
+  cash: 'Dinheiro',
+};
+
+function paymentLabel(value) {
+  if (!value) return 'Não informado';
+  return paymentMethodLabels[value] ?? value;
+}
+
+function feeAmountCents(payment) {
+  const amount = Number(payment.mercadopago_fee_amount);
+  return Number.isFinite(amount) ? Math.max(Math.round(amount * 100), 0) : 0;
+}
+
+function confirmedDate(payment) {
+  return payment.payment_confirmed_at
+    ? new Date(payment.payment_confirmed_at).toLocaleDateString('pt-BR')
+    : 'Não informado';
+}
+
 function csvEscape(value) {
   return `"${String(value ?? '').replaceAll('"', '""')}"`;
 }
@@ -48,8 +70,6 @@ export default function AccountantPage({ client, onLogout }) {
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [fontScale, setFontScale] = useState('100');
-  const [highContrast, setHighContrast] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -79,8 +99,15 @@ export default function AccountantPage({ client, onLogout }) {
     [payments],
   );
   const expenseCents = useMemo(
-    () => expenseOccurrences.reduce((total, expense) => total + Math.round(Number(expense.amount || 0) * 100), 0),
-    [expenseOccurrences],
+    () => expenseOccurrences.reduce((total, expense) => total + Math.round(Number(expense.amount || 0) * 100), 0)
+      + payments.reduce((total, payment) => total + feeAmountCents(payment), 0),
+    [expenseOccurrences, payments],
+  );
+  const mercadoPagoFees = useMemo(
+    () => payments
+      .map((payment, index) => ({ payment, index, cents: feeAmountCents(payment) }))
+      .filter(({ cents }) => cents > 0),
+    [payments],
   );
 
   const handleLogout = async () => {
@@ -109,6 +136,12 @@ export default function AccountantPage({ client, onLogout }) {
         `${categoryLabel(expense.category)} - ${expense.description || ''}`,
         (-Number(expense.amount || 0)).toFixed(2).replace('.', ','),
       ]),
+      ...mercadoPagoFees.map(({ payment, cents }) => [
+        'Despesa',
+        confirmedDate(payment),
+        'Taxas Mercado Pago',
+        (-cents / 100).toFixed(2).replace('.', ','),
+      ]),
     ];
     const blob = new Blob(['\uFEFF', rows.map((row) => row.map(csvEscape).join(';')).join('\n')], {
       type: 'text/csv;charset=utf-8',
@@ -122,7 +155,7 @@ export default function AccountantPage({ client, onLogout }) {
   };
 
   return (
-    <div className={`app-shell manager-app-shell accountant-page${highContrast ? ' accountant-page--contrast' : ''}`} style={{ '--accountant-font-scale': `${fontScale}%` }}>
+    <div className="app-shell manager-app-shell accountant-page">
       <ManagerTopBar client={client} onLogout={handleLogout} />
       <div className="manager-shell">
         <ManagerSidebar />
@@ -138,34 +171,6 @@ export default function AccountantPage({ client, onLogout }) {
               <button type="button" className="button" onClick={() => window.print()}>Imprimir</button>
             </div>
           </header>
-
-          <section className="accountant-accessibility" aria-label="Controles de acessibilidade">
-            <strong>Acessibilidade</strong>
-            <div className="accountant-accessibility__buttons" role="group" aria-label="Tamanho do texto">
-              {[
-                ['90', 'A-'],
-                ['100', 'A'],
-                ['115', 'A+'],
-              ].map(([value, label]) => (
-                <button
-                  type="button"
-                  className={fontScale === value ? 'is-active' : ''}
-                  aria-pressed={fontScale === value}
-                  onClick={() => setFontScale(value)}
-                  key={value}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              aria-pressed={highContrast}
-              onClick={() => setHighContrast((current) => !current)}
-            >
-              Alto contraste
-            </button>
-          </section>
 
           {error && <ManagementError message={error} />}
 
@@ -194,8 +199,8 @@ export default function AccountantPage({ client, onLogout }) {
                       <tbody>{payments.map((payment, index) => (
                         <tr key={`${payment.payment_confirmed_at}-${index}`}>
                           <td>{payment.payment_confirmed_at ? new Date(payment.payment_confirmed_at).toLocaleString('pt-BR') : 'Não informado'}</td>
-                          <td>{payment.payment_method || 'Não informado'}</td>
-                          <td>{payment.payment_type || 'Não informado'}</td>
+                          <td>{paymentLabel(payment.payment_method)}</td>
+                          <td>{paymentLabel(payment.payment_type)}</td>
                           <td>{currency.format(Number(payment.payment_amount || 0))}</td>
                         </tr>
                       ))}</tbody>
@@ -206,18 +211,28 @@ export default function AccountantPage({ client, onLogout }) {
 
               <section className="accountant-table-section">
                 <h2>Despesas</h2>
-                {expenseOccurrences.length ? (
+                {expenseOccurrences.length || mercadoPagoFees.length ? (
                   <div className="accountant-table-wrap">
                     <table>
                       <thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th>Valor</th></tr></thead>
-                      <tbody>{expenseOccurrences.map((expense) => (
-                        <tr key={`${expense.id}-${expense.occurrenceDate}`}>
-                          <td>{expense.occurrenceDate}</td>
-                          <td>{categoryLabel(expense.category)}</td>
-                          <td>{expense.description || 'Sem descrição'}</td>
-                          <td>{currency.format(Number(expense.amount || 0))}</td>
-                        </tr>
-                      ))}</tbody>
+                      <tbody>
+                        {expenseOccurrences.map((expense) => (
+                          <tr key={`${expense.id}-${expense.occurrenceDate}`}>
+                            <td>{expense.occurrenceDate}</td>
+                            <td>{categoryLabel(expense.category)}</td>
+                            <td>{expense.description || 'Sem descrição'}</td>
+                            <td>{currency.format(Number(expense.amount || 0))}</td>
+                          </tr>
+                        ))}
+                        {mercadoPagoFees.map(({ payment, index, cents }) => (
+                          <tr key={`${payment.payment_confirmed_at}-mercadopago-fee-${index}`}>
+                            <td>{confirmedDate(payment)}</td>
+                            <td>Taxas</td>
+                            <td>Mercado Pago</td>
+                            <td>{currency.format(cents / 100)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
                     </table>
                   </div>
                 ) : <p>Nenhuma despesa registrada no período.</p>}
