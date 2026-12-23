@@ -22,25 +22,34 @@ import ManagementError from './components/ManagementError';
 import { MANAGER_SESSION_KEY } from './data/managerAuth';
 import { getClients, getManagerSlug } from './data/supabaseData';
 
-function isCustomerNavigationPath(pathname) {
-  if (pathname === '/minhas-passagens') return true;
-  const segments = pathname.split('/').filter(Boolean);
-  return segments.length === 1 && !['login', 'gerenciamento'].includes(segments[0]);
-}
-
-function CustomerNavigationScrollReset() {
-  const { pathname } = useLocation();
-  const previousPath = useRef(pathname);
+function NavigationScrollReset() {
+  const { pathname, search, hash } = useLocation();
+  const locationKey = `${pathname}${search}${hash}`;
+  const previousLocationKey = useRef(locationKey);
 
   useEffect(() => {
-    if (
-      previousPath.current !== pathname
-      && (isCustomerNavigationPath(previousPath.current) || isCustomerNavigationPath(pathname))
-    ) {
-      window.scrollTo(0, 0);
-    }
-    previousPath.current = pathname;
-  }, [pathname]);
+    if (previousLocationKey.current === locationKey) return;
+
+    previousLocationKey.current = locationKey;
+    const root = document.documentElement;
+    const previousScrollBehavior = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+
+    const resetScroll = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    };
+
+    resetScroll();
+    const frame = window.requestAnimationFrame(() => {
+      resetScroll();
+      root.style.scrollBehavior = previousScrollBehavior;
+    });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      root.style.scrollBehavior = previousScrollBehavior;
+    };
+  }, [locationKey]);
 
   return null;
 }
@@ -182,7 +191,7 @@ function App() {
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <CustomerNavigationScrollReset />
+      <NavigationScrollReset />
       <Routes>
         <Route
           path="/"
