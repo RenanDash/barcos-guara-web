@@ -1208,6 +1208,20 @@ function ClientPage({ client, initialClientLoading = false }) {
 
         <form className="booking-form" onSubmit={handleDateSubmit}>
           <div className="date-picker">
+            <div className="calendar-legend" aria-label="Legenda do calendário">
+              <span className="calendar-legend__item">
+                <span className="calendar-legend__sample calendar-legend__sample--today" aria-hidden="true" />
+                Hoje
+              </span>
+              <span className="calendar-legend__item">
+                <span className="calendar-legend__sample calendar-legend__sample--available" aria-hidden="true" />
+                Livre
+              </span>
+              <span className="calendar-legend__item">
+                <span className="calendar-legend__sample calendar-legend__sample--disabled" aria-hidden="true" />
+                Desabilitado
+              </span>
+            </div>
             <div className="calendar-header">
               <button
                 className="calendar-nav"
